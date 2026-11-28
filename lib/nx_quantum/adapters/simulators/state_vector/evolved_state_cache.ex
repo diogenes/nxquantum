@@ -1,7 +1,10 @@
 defmodule NxQuantum.Adapters.Simulators.StateVector.EvolvedStateCache do
   @moduledoc false
 
+  alias NxQuantum.Performance.EtsHeir
+
   @table :nxq_state_vector_evolved_cache
+  @table_options [:named_table, :set, :public, read_concurrency: true, write_concurrency: true]
   @default_max_bytes 16 * 1024 * 1024
   @default_ttl_ms 60_000
 
@@ -69,7 +72,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.EvolvedStateCache do
     case :ets.whereis(@table) do
       :undefined ->
         try do
-          :ets.new(@table, [:named_table, :set, :public, read_concurrency: true, write_concurrency: true])
+          :ets.new(@table, EtsHeir.with_heir(@table_options))
         rescue
           _ -> @table
         end

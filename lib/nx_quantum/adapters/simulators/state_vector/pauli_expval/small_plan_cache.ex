@@ -1,7 +1,10 @@
 defmodule NxQuantum.Adapters.Simulators.StateVector.PauliExpval.SmallPlanCache do
   @moduledoc false
 
+  alias NxQuantum.Performance.EtsHeir
+
   @table :nxq_pauli_small_plan_cache
+  @table_options [:named_table, :set, :public, read_concurrency: true, write_concurrency: true]
   @max_entries 1024
 
   @spec fetch(term(), (-> term())) :: term()
@@ -23,7 +26,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.PauliExpval.SmallPlanCache d
     case :ets.whereis(@table) do
       :undefined ->
         try do
-          :ets.new(@table, [:named_table, :set, :public, read_concurrency: true, write_concurrency: true])
+          :ets.new(@table, EtsHeir.with_heir(@table_options))
         rescue
           _ -> @table
         end

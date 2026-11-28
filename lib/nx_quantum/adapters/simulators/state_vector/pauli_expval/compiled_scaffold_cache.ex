@@ -3,7 +3,10 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.PauliExpval.CompiledScaffold
 
   import Bitwise
 
+  alias NxQuantum.Performance.EtsHeir
+
   @table :nxq_pauli_compiled_scaffold_cache
+  @table_options [:named_table, :set, :public, read_concurrency: true, write_concurrency: true]
   @max_entries 256
 
   @type scaffold :: %{
@@ -132,7 +135,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.PauliExpval.CompiledScaffold
     case :ets.whereis(@table) do
       :undefined ->
         try do
-          :ets.new(@table, [:named_table, :set, :public, read_concurrency: true, write_concurrency: true])
+          :ets.new(@table, EtsHeir.with_heir(@table_options))
         rescue
           _ -> @table
         end
