@@ -8,7 +8,10 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.Cache do
   # larger than the budget is returned to the caller but not retained. Otherwise the
   # oldest entries (insertion order) are evicted until the new entry fits.
 
+  alias NxQuantum.Performance.EtsHeir
+
   @table :nxq_state_vector_matrix_cache
+  @table_options [:named_table, :set, :public, read_concurrency: true, write_concurrency: true]
   @max_entries 4096
   @default_max_bytes 512 * 1024 * 1024
   @max_bytes_env :state_vector_structure_cache_max_bytes
@@ -61,7 +64,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.Cache do
     case :ets.whereis(@table) do
       :undefined ->
         try do
-          :ets.new(@table, [:named_table, :set, :public, read_concurrency: true, write_concurrency: true])
+          :ets.new(@table, EtsHeir.with_heir(@table_options))
         rescue
           _ -> @table
         end

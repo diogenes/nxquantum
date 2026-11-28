@@ -1,6 +1,8 @@
 defmodule NxQuantum.Estimator.SampledExpval.ParsedCounts do
   @moduledoc false
 
+  alias NxQuantum.Performance.EtsHeir
+
   @table :nxq_sampled_expval_parsed_counts_cache
   @max_entries 512
 
@@ -148,7 +150,7 @@ defmodule NxQuantum.Estimator.SampledExpval.ParsedCounts do
 
   @doc false
   def safe_new_named_table(table_name, options) do
-    :ets.new(table_name, options)
+    :ets.new(table_name, EtsHeir.with_heir(options))
   rescue
     ArgumentError -> table_name
   end
