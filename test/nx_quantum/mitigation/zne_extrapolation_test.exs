@@ -7,6 +7,9 @@ defmodule NxQuantum.Mitigation.ZneExtrapolationTest do
   alias NxQuantum.Sampler
 
   @tol 1.0e-12
+  # Regression tolerance for fits inside the condition threshold (H2.7 R1). The
+  # measured arithmetic error there is at most about 1.5e-9.
+  @regression_tol 1.0e-8
 
   defp estimate do
     {:ok, estimate} = Estimator.run(Circuit.new(qubits: 1), observables: [:pauli_z], wire: 0)
@@ -234,6 +237,51 @@ defmodule NxQuantum.Mitigation.ZneExtrapolationTest do
                  values: [0.5, 0.4, 0.3, 0.2],
                  degree: 3
                )
+    end
+
+    test "a well-conditioned fit returns the analytic value at zero" do
+      # p(x) = 0.7 - 1.3x + 0.45x^2 has p(0) = 0.7 and degree 2, so the fit is exact
+      # in exact arithmetic. The Gram condition is about 7.6e3, far below 1.0e8.
+      coefficients = [0.7, -1.3, 0.45]
+      scales = [1.0, 2.0, 3.0, 4.0]
+      values = Enum.map(scales, &polynomial(coefficients, &1))
+
+      entry = run_pass(:zne_poly_ls, scales: scales, values: values, degree: 2)
+
+      assert_in_delta entry.extrapolated_value, 0.7, @tol
+    end
+
+    test "a fit just inside the condition threshold stays within the regression tolerance" do
+      # Scales 1, 1.0005, 1.001 at degree 1: Gram condition about 2.4e7, below 1.0e8.
+      # The measured arithmetic error is about 1.5e-9.
+      coefficients = [0.7, -1.3]
+      scales = [1.0, 1.0005, 1.001]
+      values = Enum.map(scales, &polynomial(coefficients, &1))
+
+      entry = run_pass(:zne_poly_ls, scales: scales, values: values, degree: 1)
+
+      assert_in_delta entry.extrapolated_value, 0.7, @regression_tol
+    end
+
+    test "refuses a fit just above the condition threshold" do
+      # Scales 1, 1.00015, 1.0003 at degree 1: Gram condition about 2.7e8, above 1.0e8.
+      assert {:error, %{code: :invalid_mitigation_input, reason: :ill_conditioned, degree: 1}} =
+               pass_error(:zne_poly_ls,
+                 scales: [1.0, 1.00015, 1.0003],
+                 values: [0.5, 0.4, 0.3],
+                 degree: 1
+               )
+    end
+
+    test "refuses a fit that the former 1.0e16 guard accepted with an error near 1.2e-4" do
+      # Scales 1, 1.001, 1.002, 1.003 at degree 2: Gram condition about 2.4e13. Under the
+      # former 1.0e16 threshold this fit ran and was off from p(0) = 0.7 by about 1.2e-4.
+      coefficients = [0.7, -1.3, 0.45]
+      scales = [1.0, 1.001, 1.002, 1.003]
+      values = Enum.map(scales, &polynomial(coefficients, &1))
+
+      assert {:error, %{code: :invalid_mitigation_input, reason: :ill_conditioned, degree: 2}} =
+               pass_error(:zne_poly_ls, scales: scales, values: values, degree: 2)
     end
 
     test "returns a typed error for a negative or non-integer degree" do

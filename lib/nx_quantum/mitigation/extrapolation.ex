@@ -138,10 +138,12 @@ defmodule NxQuantum.Mitigation.Extrapolation do
 
   # Upper bound on the 1-norm condition number of the Gram matrix V'V, where V is
   # the Vandermonde matrix. The Gram condition is the square of the Vandermonde
-  # condition, so 1e16 here means about 1e8 on V: the normal equations have no
-  # reliable double-precision digits left. Tentative: not yet measured against an
-  # analytic reference (H2.7 risk R1, see docs/roadmap.md).
-  @max_condition_number 1.0e16
+  # condition, so 1e8 here means about 1e4 on V. Measured in float64 against an
+  # exact rational reference on analytic polynomial data (H2.7 risk R1, see
+  # docs/roadmap.md): the arithmetic error reaches 1e-6 near a Gram condition of
+  # 3e10 at degree 1, the worst degree measured, so this bound sits about 2.5
+  # decades below that point.
+  @max_condition_number 1.0e8
 
   # Unweighted least-squares fit y ~ V c with V the Vandermonde matrix of degree
   # `degree`. The intercept c_0 = e_0' (V'V)^-1 V' y, so the weights are
