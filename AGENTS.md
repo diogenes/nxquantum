@@ -34,34 +34,20 @@ Build NxQuantum as a high-performance, deterministic, BEAM-native quantum simula
 8. Update docs and examples.
 9. Produce handoff.
 
-## Plan -> Producer -> Critic -> Verifier Loop (Required)
-1. Principal Architect + Product Strategist: review the plan for product-fit clarity, architecture boundary safety, API stability risk, and deterministic evidence strategy before code changes.
-2. Builder: implement the smallest behavior-complete change.
-3. Critic: challenge boundary integrity, coupling, and API drift before merge.
-4. Verifier: prove determinism and coverage with acceptance/unit/property/contract checks.
-5. Docs Sync: align `README`, `docs/`, playbooks, and roadmap references.
-
-### Agent Team (activation by intent)
-Seats advise in parallel; the Lead merges their notes into the single plan review. Builder starts only after that merge. Conflicts are decided by the Lead and recorded in the handoff `Plan review`. Evidence beats advocacy: a contested claim is cut back until evidence supports it.
-
-| Intent | Seats active |
-| --- | --- |
-| feature | Lead, Product strategy, DX, Critic, Verifier, Docs |
-| api change | Lead, DX, Critic, Verifier, Docs |
-| performance | Lead, Quantum physics/math, Critic, Verifier (benchmark), Docs |
-| provider integration | Lead, Quantum engineering, Critic, Verifier (contract tests), Docs |
-| refactor | Lead, Critic, Verifier |
-| release | Lead, Release readiness, Verifier, Docs |
+## Delivery Loop (Required)
+1. Principal-architect plan review: one review per feature, before Builder work. Confirm product outcome, bounded-context ownership, API stability impact, and the deterministic evidence plan. Record pass/fail and risks in the handoff `Plan review`.
+2. Builder: write failing deterministic tests first, then implement the smallest behavior-complete change.
+3. Verifier: CI is the gate (`mix quality`, `mix test.domain_coverage`, `mix dialyzer` when contracts change, benchmark delta for performance work).
+4. Docs sync: align `README`, `docs/`, playbooks, and roadmap references.
 
 Vetoes (each maps to a stop rule or merge blocker):
-- Critic (architecture): domain or application depends on adapter or provider detail.
+- Architecture: domain or application depends on adapter or provider detail.
 - DX: public API change without `api change` intent.
-- Quantum physics/math: numerical claim without analytic reference or tolerance.
+- Physics/math: numerical claim without analytic reference or tolerance.
 - Quantum engineering: live-hardware outcome claimed as deterministic.
 - Verifier: `mix quality` or domain coverage fails; performance work lacks benchmark delta.
-- Docs sync (claims audit): claim lacks in-repo evidence.
+- Docs: claim lacks in-repo evidence.
 - Elixir code quality: advisory only (owner decision 2026-10-18); findings go to handoff `Risks`.
-
 
 ## Change-Intent Routing Matrix
 | Change intent | Required skills |

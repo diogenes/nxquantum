@@ -29,18 +29,13 @@ If shell activation is missing:
 mise exec -- mix ci
 ```
 
-## 3) Core Behavior-First Loop
+## 3) Core Loop
 1. Define or update behavior in `features/*.feature` with deterministic acceptance criteria.
-2. Map scenario ownership in `docs/bounded-context-map.md`.
-3. Run `principal-architect-product-strategy` on the implementation plan before Builder work.
-4. Write failing tests first:
-   - feature steps in `test/features/steps/*_steps.ex`
-   - unit/property/contract tests in `test/`
-5. Builder stage: implement minimal change in domain/application first.
-6. Critic stage: run architecture review for boundary and coupling violations.
-7. Verifier stage: run deterministic quality gates.
-8. Sync docs, examples, and roadmap references.
-9. Emit handoff using the required `AGENTS.md` format.
+2. Run `principal-architect-product-strategy` once on the implementation plan, before Builder work (criteria in 3.1). Confirm bounded-context ownership in `docs/bounded-context-map.md`.
+3. Write failing tests first (feature steps in `test/features/steps/*_steps.ex`, unit/property/contract tests in `test/`).
+4. Builder: implement the minimal change in domain/application first.
+5. Verifier: CI gates (section 4).
+6. Sync docs, examples, and roadmap references, then emit the handoff.
 
 ### 3.1) Plan Review Gate Criteria (`principal-architect-product-strategy`)
 - Confirm user outcome and roadmap fit are explicit and measurable.

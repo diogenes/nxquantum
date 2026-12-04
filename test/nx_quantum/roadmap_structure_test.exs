@@ -3,7 +3,7 @@ defmodule NxQuantum.RoadmapStructureTest do
 
   @roadmap_path Path.expand("../../docs/roadmap.md", __DIR__)
   @required_sections ["Goal:", "Implementation deliverables:", "Review gate:"]
-  @required_fields ["- Status:", "- Intent:", "- Seats:", "- Depends on:", "- Target release:"]
+  @required_fields ["- Status:", "- Intent:", "- Depends on:", "- Target release:"]
 
   test "roadmap includes scope and template policy sections" do
     roadmap = File.read!(@roadmap_path)
