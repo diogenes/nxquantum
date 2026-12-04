@@ -28,29 +28,13 @@ Restructured on 2026-10-18. The full pre-restructure phase text (Phases 0–23 a
 
 Every unfinished milestone (`### H<horizon>.<n> - <name>`) must include:
 
-1. Header fields: `Status`, `Intent` (from the AGENTS.md routing matrix), `Seats`, `Depends on`, `Target release`.
+1. Header fields: `Status`, `Intent` (from the AGENTS.md routing matrix), `Depends on`, `Target release`.
 2. `Goal:` section, with an explicit user or engineering outcome.
 3. `Implementation deliverables:` section, with concrete modules, files, tests, and docs. Paths marked *tentative* are fixed in the milestone's plan review or ADR.
 4. `Review gate:` section, with deterministic evidence criteria.
 
 Status values: `planned`, `in progress`, `done`.
 - `done` requires every deliverable to name its module, test, or CHANGELOG entry.
-- Seats refer to the agent-team roles in the process update of H1.1.
-- Seat names map to agent files in `.claude/agents/` (see its README):
-
-| Roadmap seat | Agent |
-| --- | --- |
-| Lead | `engineering-manager` |
-| Product strategy | `product-strategist` |
-| Principal architect (plan review) | `principal-architect` |
-| DX | `api-dx` |
-| Critic, Critic (DDD/hexagonal) | `architecture-critic` |
-| Verifier | `verifier` |
-| Docs sync (claims audit), Docs sync | `docs-sync` |
-| Quantum physics/math | `quantum-physics-verifier` |
-| Quantum engineering | `quantum-engineering` |
-| Release readiness | `release-readiness` |
-| Product marketing | owner (no agent) |
 
 ## Current State (0.11.0)
 
@@ -106,7 +90,6 @@ Order: H1.1 first. H1.2, H1.3, and H1.4 then run in parallel. H1.5 comes after H
 
 - Status: done (PR #4)
 - Intent: refactor (docs and process)
-- Seats: Lead, Docs sync (claims audit), Verifier
 - Depends on: owner approval of `docs/vision.md` and this roadmap
 - Target release: none
 
@@ -144,7 +127,6 @@ Review gate:
 
 - Status: done (merged as PR #9; FluxQ G2 wiring tracked in the FluxQ roadmap)
 - Intent: api change (additive), provider integration
-- Seats: Lead, DX, Quantum engineering, Critic, Verifier
 - Depends on: H1.1
 - Target release: 0.12.0
 
@@ -173,7 +155,6 @@ Review gate:
 
 - Status: done
 - Intent: performance (evidence only)
-- Seats: Lead, Quantum physics/math, Verifier, Product marketing (claims audit)
 - Depends on: H1.1, H1.6
 - Target release: none (bench and docs)
 
@@ -203,7 +184,6 @@ Review gate:
 
 - Status: done (fixes landed; see CHANGELOG `[Unreleased]`)
 - Intent: feature (verification)
-- Seats: Quantum physics/math (acceptance owner), Critic, Verifier
 - Depends on: H1.1
 - Target release: 0.12.0
 
@@ -241,7 +221,6 @@ Evidence (2026-10-25):
 
 - Status: in progress
 - Intent: feature (DX and docs)
-- Seats: Product marketing (owner), DX, Product strategy, Docs sync
 - Depends on: H1.3 (D1)
 - Target release: none (docs)
 
@@ -275,7 +254,6 @@ Review gate:
 
 - Status: done
 - Intent: api change (PR-A: dependency floor `nx ~> 1.0`; no function, type, or envelope change intended), refactor (PR-B: toolchain)
-- Seats: Lead, Principal architect (plan review), DX, Critic, Verifier, Docs sync, Quantum physics/math
 - Depends on: H1.1
 - Target release: 0.12.0 (together with the H1.2 and H1.4 changes in `[Unreleased]`)
 
@@ -309,7 +287,6 @@ Review gate:
 
 - Status: done
 - Intent: api change
-- Seats: Lead, DX, Critic, Verifier, Docs sync (claims audit)
 - Depends on: H1.5 deliverable 1
 - Target release: 0.12.0 if the owner decides PD-6 before the release cut; otherwise 0.13.0, and the launch post leaves the bundled AI handlers out (PD-6)
 
@@ -378,7 +355,6 @@ Every milestone below that starts from a paper records the research-intake check
 
 - Status: planned
 - Intent: performance, api change (additive, experimental `precision` option)
-- Seats: Lead, Quantum physics/math, Critic, DX, Verifier (benchmark), Docs
 - Depends on: H1.6
 - Target release: 0.13.0
 
@@ -410,7 +386,6 @@ Review gate:
 
 - Status: planned
 - Intent: feature, api change (additive, experimental)
-- Seats: Lead, DX, Quantum engineering, Critic, Verifier, Docs
 - Depends on: H1.4 (dense reference)
 - Target release: 0.13.0
 
@@ -436,7 +411,6 @@ Review gate:
 
 - Status: planned
 - Intent: feature, api change (additive; deprecates the scalar `noise:` option)
-- Seats: Lead, Quantum physics/math (acceptance owner), Critic, DX, Verifier, Docs
 - Depends on: H2.4 (batch axis and `:f64`)
 - Target release: 0.14.0
 
@@ -468,7 +442,6 @@ Review gate:
 
 - Status: planned
 - Intent: feature, api change (additive, experimental)
-- Seats: Lead, Critic (DDD/hexagonal), DX, Quantum physics/math (seed semantics), Verifier
 - Depends on: H1.1, H1.2; H2.4 (batch axis) for batched tasks
 - Target release: 0.14.0
 
@@ -508,7 +481,6 @@ Review gate:
 
 - Status: planned
 - Intent: feature, api change (additive)
-- Seats: Lead, Quantum physics/math (acceptance owner), Quantum engineering, Critic, Verifier, Docs
 - Depends on: H2.5
 - Target release: 0.15.0
 
@@ -539,7 +511,6 @@ Open risks:
 
 - Status: planned
 - Intent: feature, api change (additive, experimental)
-- Seats: Lead, Quantum physics/math (acceptance owner), Critic (DDD/hexagonal), DX, Verifier, Docs
 - Depends on: ADR 0013 accepted; H2.4 for state-vector cross-checks; H2.5 for the noisy mode
 - Target release: 0.15.0
 
@@ -569,7 +540,6 @@ Review gate:
 
 - Status: planned
 - Intent: feature, api change (additive, experimental)
-- Seats: Lead, Quantum physics/math (acceptance owner), Critic, DX, Verifier, Docs
 - Depends on: H2.4 (`:f64`, batching); H2.6 deliverable 2 (public `SparsePauli`)
 - Target release: 0.16.0
 
@@ -596,7 +566,6 @@ Review gate:
 
 - Status: planned
 - Intent: feature (DX and docs)
-- Seats: Lead, DX, Product marketing, Verifier
 - Depends on: H2.1; H2.5 for the noisy-trajectory demo
 - Target release: 0.16.0
 
