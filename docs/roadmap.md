@@ -392,7 +392,7 @@ Review gate:
 
 ### H2.8 - OpenQASM 3 Interop (Subset)
 
-- Status: planned
+- Status: in progress (export and import on main; corpus pending)
 - Intent: feature, api change (additive, experimental)
 - Depends on: H1.4 (dense reference)
 - Target release: 0.13.0
