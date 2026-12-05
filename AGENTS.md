@@ -25,7 +25,7 @@ Build NxQuantum as a high-performance, deterministic, BEAM-native quantum simula
 
 ## Default Execution Sequence
 1. Clarify behavior and acceptance criteria.
-2. Run `principal-architect-product-strategy` plan review (product quality + architecture quality).
+2. Write the plan note in the PR body (outcome, bounded-context owner, API impact, acceptance tests).
 3. Confirm architecture boundaries and owning bounded context.
 4. Write failing deterministic tests first.
 5. Implement the minimal solution.
@@ -35,7 +35,7 @@ Build NxQuantum as a high-performance, deterministic, BEAM-native quantum simula
 9. Produce handoff.
 
 ## Delivery Loop (Required)
-1. Principal-architect plan review: one review per feature, before Builder work. Confirm product outcome, bounded-context ownership, API stability impact, and the deterministic evidence plan. Record pass/fail and risks in the handoff `Plan review`.
+1. Plan note: before Builder work, the PR body states the product outcome, bounded-context owner, API stability impact, and acceptance tests. The owner approves the plan with the PR. No separate review agent.
 2. Builder: write failing deterministic tests first, then implement the smallest behavior-complete change.
 3. Verifier: CI is the gate (`mix quality`, `mix test.domain_coverage`, `mix dialyzer` when contracts change, benchmark delta for performance work).
 4. Docs sync: align `README`, `docs/`, playbooks, and roadmap references.
@@ -67,7 +67,7 @@ Stop immediately and report when any of these occurs:
 - accidental API-breaking change without explicit `api change` intent
 - new dependency introduced without architecture ownership and justification
 - unclear bounded-context ownership
-- missing or failed `principal-architect-product-strategy` plan review before Builder stage
+- missing plan note (outcome, owner, API impact, acceptance tests) before Builder stage
 
 ## Merge Blockers
 - failing `mix quality`
@@ -77,7 +77,7 @@ Stop immediately and report when any of these occurs:
 - failing `mix test.domain_coverage` (domain modules must remain at 100% line coverage)
 - missing benchmark delta for non-trivial performance work
 - docs drift between implementation and `README`/`docs/*`
-- missing plan-review evidence from `principal-architect-product-strategy` in handoff
+- missing plan note in the PR body
 - missing mandatory handoff format
 
 ## HANDOFF
