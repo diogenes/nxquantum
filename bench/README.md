@@ -97,7 +97,7 @@ NxQuantum benchmark scripts used by the Python harness:
 
 ### Major-release timed campaign
 
-When it runs. The multi-hour timed comparison runs at major releases only (owner decision, 2026-10-30), to confirm nothing regressed. It does not run per milestone or per PR. Between major releases the harness is exercised by `--mode check` and `--mode selfcheck` only; the committed correctness evidence is in `bench/results/2026-10-30-h1.3/` (`SUMMARY.md`). The tolerance reading (`tol = max(1e-6, B)`) was confirmed on 2026-10-30 and is recorded in `tolerance_confirmation` in the scenario table.
+When it runs. The multi-hour timed comparison runs at major releases only (owner decision, 2026-10-30), to confirm nothing regressed. It does not run per milestone or per PR. Between major releases the harness is exercised by `--mode check` and `--mode selfcheck` only. The tolerance reading (`tol = max(1e-6, B)`) was confirmed on 2026-10-30 and is recorded in `tolerance_confirmation` in the scenario table.
 
 Steps, in order. Run Python as `.venv-bench/bin/python -I bench/python_alternatives_benchmark.py ...` with the toolchain from `mise.toml`.
 
@@ -106,11 +106,11 @@ Steps, in order. Run Python as `.venv-bench/bin/python -I bench/python_alternati
 3. `--mode pretime` with the R4 budget rule: at most 2 h per (lane, family, width) and 8 h for the campaign (`budget` in the table), lanes in the committed `lane_order`, and `nxquantum_cpu_compiled` only at 16 qubits or fewer. A (lane, family, width) whose single-iteration estimate breaks the rule is dropped and recorded in `pretime.json`, not silently shortened.
 4. Timed runs: 3 per scenario, one lane per invocation (`--mode timed --cache-mode hot|cold --lanes <lane> --scenario <id> --out-dir ...`). Hot rows only at 10 qubits or fewer.
 5. `--mode consensus --results <a/results.json> <b/results.json> ...` across every per-invocation `results.json`. It must pass for every width with rows.
-6. Fill the Cirq disclosure placeholder (the bracketed `<filled from the run>` text in `disclosures.cirq`) from the measured rows, such as the 20-qubit complex64 error recorded in `bench/results/2026-10-30-h1.3/cirq_c64_20q_error.txt` and whatever the timed run measures. Report what was measured, not an extrapolation.
+6. Fill the Cirq disclosure placeholder (the bracketed `<filled from the run>` text in `disclosures.cirq`) from the measured rows of the timed run. Report what was measured, not an extrapolation.
 7. Write `docs/python-alternatives-benchmark-<date>.md` per the plan: cold headline, hot rows at 10 qubits or fewer, the agreement and discrimination columns, the crossover qubit count per family and competitor, and the limits (single machine, single thread, pinned versions, 3-run spread).
-8. Claims audit with `docs-sync`: every number traces to a committed `results.json`, and `grep -rn "<filled from the run>" docs/python-alternatives-benchmark-<date>.md` must show 0 hits in the report. The table placeholder must be filled before any Cirq row is published.
+8. Claims audit with `docs-sync`: every number traces to a `results.json` from a recorded run, and `grep -rn "<filled from the run>" docs/python-alternatives-benchmark-<date>.md` must show 0 hits in the report. The table placeholder must be filled before any Cirq row is published.
 
-Outputs go to `bench/results/<first-run-date>-<release>/` with `pins.txt`, `selfcheck.txt`, `pretime.json`, one directory per invocation (`results.json`, `values.json`, `environment.txt`, logs), `consensus.txt` and a `SUMMARY.md`. Commit with a clean tree so `environment.txt` shows `git_dirty: false`; write outputs outside the repository during the run (an untracked output directory counts as dirty), and strip absolute paths, usernames and hostnames before committing.
+Outputs go to a local directory outside the repository, with `pins.txt`, `selfcheck.txt`, `pretime.json`, one directory per invocation (`results.json`, `values.json`, `environment.txt`, logs) and `consensus.txt`. Results are development benchmarking only and are not committed.
 
 ## Numerical Precision Floor (KG-10)
 
@@ -127,19 +127,12 @@ MIX_ENV=test mix run bench/numerics_precision_floor.exs
 `--env-out <path>` also writes the environment block (date, OS, CPU, toolchain, dependency versions, env flags, git HEAD, default backend) to that file. The environment never goes to stdout.
 
 ```bash
-MIX_ENV=test mix run bench/numerics_digest.exs --env-out bench/results/<run-date>-<milestone>/<state>/environment.txt > bench/results/<run-date>-<milestone>/<state>/digest_run1.txt
+MIX_ENV=test mix run bench/numerics_digest.exs --env-out /tmp/nxq-bench/<run-date>/environment.txt > /tmp/nxq-bench/<run-date>/digest_run1.txt
 ```
 
-## Results Convention
+## Local Output Convention
 
-Evidence runs are stored in `bench/results/<first-run-date>-<milestone>/<state>/`. Each state directory holds:
-
-- `digest_run1.txt` and `digest_run2.txt` (two digest runs),
-- `precision_run1.txt` and `precision_run2.txt` (two `numerics_precision_floor.exs` runs),
-- `environment.txt` (generated with `--env-out`),
-- `batch_obs_guard.txt`.
-
-The milestone directory also holds a `SUMMARY.md`. Each state records its own run date in its `environment.txt`; do not assume one date for all states. Example: `bench/results/2026-10-26-h1.6/`.
+Benchmark and digest output is written to a local directory outside the repository (for example `/tmp/nxq-bench/<run-date>/`). Do not commit it. Keep the working copy clean.
 
 ## Parallel Opportunity Scripts
 
@@ -230,7 +223,7 @@ environment-specific reference.
 
 ```bash
 bench/ttfr/run.sh --package-dir /path/to/unpacked/nx_quantum \
-  --out bench/results/<date>/ttfr --label run1
+  --out /tmp/nxq-bench/<date>/ttfr --label run1
 ```
 
 The default snippet is
@@ -238,7 +231,7 @@ The default snippet is
 `--expect` is `[0.3623577356338501]`; override with `--snippet` and `--expect`.
 Use `--dep '{:nx_quantum, "~> 0.12.0"}'` instead of `--package-dir` for Hex.
 Rehearsal: `mix hex.build --unpack -o DIR` with `NXQ_ENABLE_EXLA=0
-NXQ_ENABLE_TORCHX=0`. Evidence: `bench/results/2026-10-30-h1.5/ttfr/`.
+NXQ_ENABLE_TORCHX=0`.
 
 Post-release step: once 0.12.0 is published, rerun 3 times with
 `--dep '{:nx_quantum, "~> 0.12.0"}'`, the default

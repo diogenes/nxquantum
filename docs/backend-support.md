@@ -54,7 +54,7 @@ Decision (2026-10-25, KG-10, option A): the state-vector simulator stays single 
 - Gate matrices and the state are `complex64` (`lib/nx_quantum/adapters/simulators/state_vector/matrix_library.ex`, `lib/nx_quantum/adapters/simulators/state_vector/state.ex`).
 - `NxQuantum.Circuit.expectation/2` and the `NxQuantum.Estimator` expectation outputs are returned as `{:f, 32}`.
 
-Measured against a float64 dense reference, with fixed seeds (reproduce with `MIX_ENV=test mix run bench/numerics_precision_floor.exs`; two runs per toolchain were byte-identical; run date 2026-10-26, Nx 1.0.0 and complex 1.0.0, default BinaryBackend; evidence on Elixir 1.19.5 / OTP 28: `bench/results/2026-10-26-h1.6/after-pr-a/precision_run1.txt` and `precision_run2.txt`; evidence on Elixir 1.20.4 / OTP 29.1.2: `bench/results/2026-10-26-h1.6/after-pr-b/precision_run1.txt` and `precision_run2.txt`; the two toolchains' outputs are byte-identical):
+Measured against a float64 dense reference, with fixed seeds. Reproduce with `MIX_ENV=test mix run bench/numerics_precision_floor.exs`. The table below is the last recorded run, on the default BinaryBackend; the committed run snapshots were removed, so regenerate the table with the script before relying on exact values:
 
 | qubits | depth | circuits | observations | max abs error vs float64 | max abs error vs float32(reference) | exact after float32 rounding |
 | --- | --- | --- | --- | --- | --- | --- |
