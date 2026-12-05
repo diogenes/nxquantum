@@ -353,10 +353,18 @@ Every milestone below that starts from a paper records the research-intake check
 
 ### H2.4 - State-Vector Engine v2
 
-- Status: planned
+- Status: in progress (plan review recorded; build not started)
 - Intent: performance, api change (additive, experimental `precision` option)
 - Depends on: H1.6
 - Target release: 0.13.0
+
+Plan review (lead, 2026-12-04): pass with risks. Risks: deliverable 6 overlaps the structure-cache byte cap from #32, so verify before coding; EXLA and benchmark lanes are verified in CI only, because the local sandbox cannot compile Elixir.
+
+Owner decisions (2026-12-04):
+- Deliverable 6 adds only the evolution-path metadata. The structure-cache byte cap from #32 is verified, not duplicated.
+- Deliverable 7 runs on `cpu_portable` and `cpu_compiled` only. This milestone makes no GPU claims.
+
+First slice: deliverable 4 (`precision` option), checked against an analytic reference (RY(θ) on |0⟩ gives ⟨Z⟩ = cos θ, tolerance 1e-12 in `:f64`). Then deliverable 6, then 1–3, 5, 7, 8.
 
 Goal:
 
@@ -371,8 +379,8 @@ Implementation deliverables:
 3. A leading batch axis (`Nx.vectorize`) for parameter sweeps and kernel rows, used by the Estimator batch strategies and later by H2.5 trajectories.
 4. `precision: :f32 | :f64` (experimental tier in `docs/api-stability.md`): `complex64` and `{:f, 32}` by default, `complex128` and `{:f, 64}` on request.
 5. A fused adjoint gradient that keeps two states, so memory is O(2^n) instead of one state per gate (`lib/nx_quantum/grad/adjoint.ex`).
-6. A byte cap on the structure cache (closes KG-17), and the evolution path reported in result metadata (additive; closes KG-20).
-7. A benchmark of 12–24-qubit brickwork and QAOA families, before and after, on `cpu_portable`, `cpu_compiled`, and `nvidia_gpu_compiled` when available, with fixed seeds and 3 runs (*tentative*: `bench/engine_v2.exs`).
+6. Verify that the structure-cache byte cap from #32 covers KG-17 (no second cap), and report the evolution path in result metadata (additive; closes KG-20).
+7. A benchmark of 12–24-qubit brickwork and QAOA families, before and after, on `cpu_portable` and `cpu_compiled` (no GPU lane in this milestone), with fixed seeds and 3 runs (*tentative*: `bench/engine_v2.exs`).
 8. Docs: the `docs/backend-support.md` precision table rerun in both modes, plus a 20-qubit float64 cross-check against the pinned Python harness, labeled an internal reference.
 
 Review gate:
