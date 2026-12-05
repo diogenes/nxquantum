@@ -331,7 +331,7 @@ Planned sequence (one engineer fluent in Nx; the dates are a plan, not a commitm
 
 | Window | Milestones | Target release | Exit evidence |
 | --- | --- | --- | --- |
-| Q1 2027 | H1.7, H2.4, H2.8 | 0.13.0 | 24-qubit internal evidence with tolerances; float64 mode; OpenQASM round trip |
+| Q1 2027 | H1.7, H2.4, H2.8 | 0.13.0 | float64 mode; OpenQASM round trip |
 | Q2 2027 | H2.5, H2.1 | 0.14.0 | Noisy counts byte-identical across workers; D2 recorded |
 | Q3 2027 | H2.7, H2.6 | 0.15.0 | Mitigation green against the density-matrix reference; Pauli propagation within its reported error |
 | Q4 2027 | H2.9, H2.3 | 0.16.0 | SKQD matches exact diagonalization; one external team on distributed jobs; D3 recorded |
@@ -362,15 +362,14 @@ Plan review (lead, 2026-12-04): pass with risks. Risks: deliverable 6 overlaps t
 
 Owner decisions (2026-12-04):
 - Deliverable 6 adds only the evolution-path metadata. The structure-cache byte cap from #32 is verified, not duplicated.
-- Deliverable 7 runs on `cpu_portable` and `cpu_compiled` only. This milestone makes no GPU claims.
+- Positioning and benchmark evidence (the 24-qubit internal evidence goal and the benchmark and docs-cross-check deliverables) is removed from this milestone (owner, 2026-12-04).
 
-First slice: deliverable 4 (`precision` option), checked against an analytic reference (RY(θ) on |0⟩ gives ⟨Z⟩ = cos θ, tolerance 1e-12 in `:f64`). Then deliverable 6, then 1–3, 5, 7, 8.
+First slice: deliverable 4 (`precision` option), checked against an analytic reference (RY(θ) on |0⟩ gives ⟨Z⟩ = cos θ, tolerance 1e-12 in `:f64`). Then deliverable 6, then 1–3 and 5.
 
 Goal:
 
 1. State evolution runs as compiled, fused programs on the selected backend, including EXLA on host CPU or one GPU. This closes KG-16 (PD-3).
 2. Users can opt into float64 (`precision: :f64`) with documented accuracy, while the `{:f, 32}` default is unchanged (PD-4).
-3. Internal, tolerance-checked evidence reaches 24 qubits on one device (baseline 8; `docs/vision.md` §14).
 
 Implementation deliverables:
 
@@ -380,15 +379,12 @@ Implementation deliverables:
 4. `precision: :f32 | :f64` (experimental tier in `docs/api-stability.md`): `complex64` and `{:f, 32}` by default, `complex128` and `{:f, 64}` on request.
 5. A fused adjoint gradient that keeps two states, so memory is O(2^n) instead of one state per gate (`lib/nx_quantum/grad/adjoint.ex`).
 6. Verify that the structure-cache byte cap from #32 covers KG-17 (no second cap), and report the evolution path in result metadata (additive; closes KG-20).
-7. A benchmark of 12–24-qubit brickwork and QAOA families, before and after, on `cpu_portable` and `cpu_compiled` (no GPU lane in this milestone), with fixed seeds and 3 runs (*tentative*: `bench/engine_v2.exs`).
-8. Docs: the `docs/backend-support.md` precision table rerun in both modes, plus a 20-qubit float64 cross-check against the pinned Python harness, labeled an internal reference.
 
 Review gate:
 
 1. On the default path (BinaryBackend, `:f32`), all existing suites pass unchanged. Numerics digests are byte-identical, or every moved bit is explained under the H1.6 rule. Envelope snapshots are unchanged.
 2. A property test shows fused and unfused evolution agree within 1e-6 (`:f32`) and 1e-12 (`:f64`) on random circuits up to 10 qubits, over 3 fixed seed sets (*tentative*: `test/property/fusion_equivalence_property_test.exs`).
 3. The fused adjoint matches parameter-shift gradients within 1e-10 in `:f64` mode on the gradient fixtures.
-4. The benchmark delta is published under `bench/results/<date>-h2.4/` with its environment, and the item-1 hypothesis in the research intake is recorded as passed or failed.
 
 ### H2.8 - OpenQASM 3 Interop (Subset)
 
