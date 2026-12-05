@@ -51,7 +51,7 @@ Expected result: `[0.3623577356338501]`, which is `cos(1.2)` in single precision
 
 - Scope: simulator and fixture lanes only. Live provider and QPU results are not deterministic.
 - Fixed inputs, seed, runtime profile, and toolchain on one host give the same outputs.
-- On the default `Nx.BinaryBackend` the repeat runs are bit-identical. EXLA and Torchx are checked within stated tolerances, not bit-for-bit (`bench/results/2026-10-26-h1.6/SUMMARY.md`: Apple M4, macOS 26.6.2, one host).
+- On the default `Nx.BinaryBackend` the repeat runs are bit-identical. EXLA and Torchx are checked within stated tolerances, not bit-for-bit (reproduce with `bench/numerics_digest.exs`).
 - Job ids and fingerprints use OTP's term encoding, which OTP keeps stable only within a major release, so they can change across OTP majors.
 
 The README "Determinism Scope" section has the full statement.

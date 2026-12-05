@@ -9,7 +9,7 @@
 `docs/vision.md` §7 (H2) puts distribution inside one NxQuantum job: a sweep, a batch of shots, or a set of circuit-cut fragments fans out across BEAM nodes. Orchestration across jobs stays in FluxQ.
 
 Measured facts that bound the design:
-- Single-node throughput is already the strongest local result (`bench/results/2026-10-19/`, 2 to 8 qubits, Apple M4).
+- Single-node throughput is the baseline for distributed work. The recorded measurement was removed with the committed results, so re-measure before relying on it.
 - Dense state-vector simulation is memory-bound per node. Splitting one state across nodes is not a goal (`vision.md` §10).
 - Competitors use MPI, Dask, Ray, or GPU stacks for distributed numeric work. They win on raw throughput across fast interconnects. We do not claim that.
 

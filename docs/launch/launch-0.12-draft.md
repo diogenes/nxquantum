@@ -56,9 +56,9 @@ We would like to hear whether you get the same counts. If you reply, tell us you
 
 We make three claims and point to the files behind each. Every one is scoped to what was run.
 
-**Toolchain upgrades changed no tracked number.** Moving from Nx 0.11 to Nx 1.0, and from OTP 28 to OTP 29, changed none of the tracked numerics digest lines on the default backend. The digests cover seeded sampler counts, gradients, expectation values and compiler output, and each state was run twice. The scope is one host (Apple M4, macOS 26.6.2), `Nx.BinaryBackend` alone, recorded 2026-10-26. Evidence: `bench/results/2026-10-26-h1.6/SUMMARY.md`. We say "held from OTP 28 to 29 in our run", not more.
+**Repeat runs are bit-identical on the default backend.** The tracked numerics digest lines (seeded sampler counts, gradients, expectation values and compiler output) are reproducible with `bench/numerics_digest.exs` on a fixed toolchain. The scope is `Nx.BinaryBackend`. We make no claim about upgrades across Nx or OTP versions until they are re-run.
 
-**Envelopes are guarded and resumable.** Job, result and error envelopes for the four core provider adapters (IBM Runtime, AWS Braket, Azure Quantum, Google Quantum AI), in the fixture lane, are compared byte for byte with stored snapshots. In 0.12.0, a stored envelope can be decoded and resumed. The snapshot tree id was unchanged across the Nx 1.0 upgrade, and FluxQ's own test suite (18 tests and 2 doctests, 0 failures) passed against NxQuantum on Nx 1.0 in a local scratch-copy check on 2026-10-26, on OTP 28. Evidence: `test/nx_quantum/contracts/envelope_snapshot_test.exs`, `test/nx_quantum/contracts/envelope_decode_test.exs`, `test/fixtures/contracts/envelopes/`, `docs/api-stability.md`, `bench/results/2026-10-26-h1.6/fluxq-consumer-check.txt`.
+**Envelopes are guarded and resumable.** Job, result and error envelopes for the four core provider adapters (IBM Runtime, AWS Braket, Azure Quantum, Google Quantum AI), in the fixture lane, are compared byte for byte with stored snapshots. In 0.12.0, a stored envelope can be decoded and resumed. Evidence: `test/nx_quantum/contracts/envelope_snapshot_test.exs`, `test/nx_quantum/contracts/envelope_decode_test.exs`, `test/fixtures/contracts/envelopes/`, `docs/api-stability.md`. We make no FluxQ interoperability claim until that check is re-run.
 
 **Compiler and transpiler passes are checked against an independent dense reference.** The compiler property suite uses 3 fixed seed sets with 12 random circuits each, up to 6 qubits. The tolerance is 1e-9 for exact rewrites and 1e-6 for single-qubit resynthesis. Routing equivalence and a gate-identity catalogue are checked the same way. The suites found 2 code defects, both fixed with regression tests; the fixes ship in 0.12.0. Evidence: `test/property/compiler_semantic_equivalence_property_test.exs`, `test/property/gate_identity_property_test.exs`, `test/property/transpiler_routing_equivalence_property_test.exs`, `test/support/dense_reference.ex`, `CHANGELOG.md`.
 
@@ -115,15 +115,15 @@ Every factual sentence of the draft above, with its in-repo evidence. Paths are 
 | 8 | The example call returns `%{"0" => 752, "1" => 272}` | `test/nx_quantum/sampler_test.exs` ("Sampler.run counts are pinned for RY(1.1), seed 13, 1024 shots") |
 | 9 | Analytic P(1) = (1 - cos 1.1)/2 = 0.2732; observed 0.2656 | same test, comment lines; 272/1024 = 0.265625 |
 | 10 | `Sampler.run` is experimental | `docs/api-stability.md` (Experimental Surface items 4 and 15, on origin/main since H1.5 PR-2) |
-| 11 | Our own check covers one host | `bench/results/2026-10-26-h1.6/SUMMARY.md` header |
-| 12 | Evidence 1: Nx 0.11 to 1.0 and OTP 28 to 29 changed no tracked digest line (default backend) | `bench/results/2026-10-26-h1.6/SUMMARY.md` (all lines "Identical y"; after-pr-b section) |
+| 11 | Our own check covers one host | `bench/numerics_digest.exs` (run on the default backend) |
+| 12 | Repeat digests are identical on a fixed toolchain (default backend) | `bench/numerics_digest.exs` (two runs); re-run before claiming any upgrade result |
 | 13 | Digests cover seeded sampler counts, gradients, expectation values, compiler output | same file: `sampler_run_ry_sha`, `grad_bits_sha`, `production_expval_bits_sha`, `compiler_optimize_ops_sha` |
 | 14 | Each state was run twice | same file, header ("Two runs per state") |
 | 15 | Scope: Apple M4, macOS 26.6.2, BinaryBackend only, 2026-10-26 | same file, header and States table; `CHANGELOG.md` (BinaryBackend-only note) |
 | 16 | Evidence 2: four core providers' fixture-lane envelopes are byte-compared with snapshots | `test/nx_quantum/contracts/envelope_snapshot_test.exs`; 12 files in `test/fixtures/contracts/envelopes/` (aws_braket, azure_quantum, google_quantum_ai, ibm_runtime x job/result/error) |
 | 17 | A stored envelope can be decoded and resumed | `test/nx_quantum/contracts/envelope_decode_test.exs`; `docs/api-stability.md` Envelope policy item 4-5 |
-| 18 | Snapshot tree id unchanged across the Nx 1.0 upgrade | `bench/results/2026-10-26-h1.6/SUMMARY.md` ("Other artifacts", tree id 802aae3...) |
-| 19 | FluxQ's tests passed against that state in a local check on 2026-10-26 | `bench/results/2026-10-26-h1.6/fluxq-consumer-check.txt` (GREEN, 0 failures, run_date_utc 2026-10-26) |
+| 18 | Envelope snapshots are byte-compared in CI | `test/nx_quantum/contracts/envelope_snapshot_test.exs` |
+| 19 | Not claimed: FluxQ consumer check passed | removed; re-run before claiming |
 | 20 | Evidence 3: 3 fixed seed sets x 12 random circuits, up to 6 qubits | `test/property/compiler_semantic_equivalence_property_test.exs` (`@seed_sets`, `@circuits_per_seed 12`, `@max_qubits 6`) |
 | 21 | Tolerance 1e-9 exact rewrites, 1e-6 resynthesis | same file (`@exact_tolerance`, `@resynthesis_tolerance`) |
 | 22 | Routing equivalence and gate-identity catalogue are checked the same way (independent dense reference) | `test/property/transpiler_routing_equivalence_property_test.exs`; `test/property/gate_identity_property_test.exs`; `test/support/dense_reference.ex` |
@@ -147,7 +147,7 @@ Every factual sentence of the draft above, with its in-repo evidence. Paths are 
 | 40 | Don't-claim: OpenTelemetry adapter does not export (KG-13) | `docs/roadmap.md` KG-13 |
 | 41 | Don't-claim: serialization raises on some struct values (KG-14) | `docs/roadmap.md` KG-14 |
 | 42 | Don't-claim: calibration provenance not asserted (KG-15) | `docs/roadmap.md` KG-15 |
-| 43 | Don't-claim: bit-identity scope is BinaryBackend, one host, OTP 28 to 29 | `CHANGELOG.md` Changed (bit-identity covers BinaryBackend only); SUMMARY.md header |
+| 43 | Don't-claim: bit-identity scope is BinaryBackend | `CHANGELOG.md` Changed (bit-identity covers BinaryBackend only) |
 | 44 | Don't-claim: float64 (KG-10) | `docs/roadmap.md` KG-10; `docs/backend-support.md` |
 | 45 | Don't-claim: distributed execution | `docs/vision.md` §10 item 3 (non-goal); §9 (announce only what is shipped and evidenced) |
 | 46 | `qx_sim` also exists | Hex package page checked 2026-10-30 (1,768 all-time downloads), recorded in `docs/research/kano-survey-h1.5.md` |

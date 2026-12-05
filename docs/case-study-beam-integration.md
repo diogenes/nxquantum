@@ -11,7 +11,7 @@ This page is an illustrative pattern, not a user report. No external deployment 
 ## Check It Yourself
 
 - Supervised-service Livebook: `examples/livebook/supervised_service.livemd`.
-- Numerics held across the Nx and OTP upgrade on one host: `bench/results/2026-10-26-h1.6/SUMMARY.md`.
+- Numerics digests are reproducible on a fixed toolchain with `bench/numerics_digest.exs`.
 - Envelope snapshots: `test/nx_quantum/contracts/envelope_snapshot_test.exs`.
 
 ## Limits

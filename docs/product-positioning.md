@@ -12,7 +12,7 @@ Decision PD-1 (2026-11-25) refines D1 (2026-10-26), whose wording was "Determini
 
 1. "Execution" alone hides what most users run, which is the simulator.
 2. "For Elixir and Nx teams" names the runtime, not the job the user needs done. The audience tiers (§3) carry the "who".
-3. The proof line names evidence the project already holds (`bench/results/2026-10-26-h1.6/SUMMARY.md`), and it grows with each milestone instead of being rewritten.
+3. The proof line names tests and reproducible commands the project holds (for example `bench/numerics_digest.exs`), and it grows with each milestone instead of being rewritten.
 
 Retired tagline (PD-1): "the standard parallel quantum computing simulation library". "Standard" is unearned: no external user is documented yet (`docs/roadmap.md` H1.5 review gate 4). Unqualified "parallel simulation" invites a race on distributed state-vector throughput, which `docs/vision.md` §10 rules out. In NxQuantum, "parallel" means deterministic ensemble parallelism (PD-2, §11 below).
 
@@ -28,7 +28,7 @@ Each clause, checked against the code on 2026-11-25:
 
 | Clause | Today | Evidence, or the milestone that delivers it |
 | --- | --- | --- |
-| Seeded, reproducible simulator results | Yes. Bit-identical on `Nx.BinaryBackend`; EXLA and Torchx within stated tolerances | `bench/results/2026-10-26-h1.6/SUMMARY.md`, `docs/backend-support.md` |
+| Seeded, reproducible simulator results | Yes. Bit-identical on `Nx.BinaryBackend`; EXLA and Torchx within stated tolerances | `bench/numerics_digest.exs`, `docs/backend-support.md` |
 | Stated numerical limits | Yes. Single-precision floor about 5e-7, measured up to 6 qubits | `docs/backend-support.md` "Numerical Precision" (KG-10) |
 | One typed, versioned lifecycle | Yes, for 4 core providers in the fixture lane; live lanes are env-gated | `docs/provider-support-catalog.md`, `test/nx_quantum/contracts/` |
 | The same guarantee under sampling | Partly. Seeded Sampler and Estimator shots | `features/noise_and_shots.feature` |
@@ -84,8 +84,8 @@ Beachhead logic:
 
 | Claim | Evidence | Date | Environment |
 | --- | --- | --- | --- |
-| Moving from Nx 0.11 to 1.0 and from OTP 28 to 29 changed none of the tracked numerics digest lines (seeded sampler counts, gradients, compiler output) | `bench/results/2026-10-26-h1.6/SUMMARY.md` (two runs per state) | 2026-10-26 | Apple M4, macOS 26.6.2, default `Nx.BinaryBackend`, one host |
-| Job, result, and error envelopes for the 4 core providers (fixture lane) are guarded by byte snapshots and can be decoded and resumed; the fixture tree id was unchanged across the upgrade, and the FluxQ test suite passed against it (decode/resume is unreleased, 0.12.0) | `test/nx_quantum/contracts/envelope_snapshot_test.exs`, `test/nx_quantum/contracts/envelope_decode_test.exs`, `test/fixtures/contracts/envelopes/`, `docs/api-stability.md`, `bench/results/2026-10-26-h1.6/fluxq-consumer-check.txt` | 2026-10-26 | Elixir 1.19.5 / OTP 28.4.1 for the FluxQ check; digests also on Elixir 1.20.4 / OTP 29.1.2 |
+| Repeat digests are identical on a fixed toolchain (seeded sampler counts, gradients, compiler output) | `bench/numerics_digest.exs` (two runs per state) | per run | default `Nx.BinaryBackend` |
+| Job, result, and error envelopes for the 4 core providers (fixture lane) are guarded by byte snapshots and can be decoded and resumed (decode/resume is unreleased, 0.12.0) | `test/nx_quantum/contracts/envelope_snapshot_test.exs`, `test/nx_quantum/contracts/envelope_decode_test.exs`, `test/fixtures/contracts/envelopes/`, `docs/api-stability.md` | per CI run | CI |
 | Compiler and transpiler passes are tested against an independent dense reference: 3 fixed seed sets of 12 random circuits each, up to 6 qubits, tolerance 1e-9 for exact rewrites and 1e-6 for resynthesis; the suite found 2 defects, both fixed (unreleased; see CHANGELOG `[Unreleased]`) | `test/property/compiler_semantic_equivalence_property_test.exs`, `test/property/gate_identity_property_test.exs`, `test/property/transpiler_routing_equivalence_property_test.exs`, `test/support/dense_reference.ex`, `docs/roadmap.md` H1.4 Evidence | 2026-10-25 | the test environment (not a timed benchmark); single-precision floor in `docs/backend-support.md` |
 
 These are internal, environment-specific references, not official results. NxQuantum makes no speed claims (README Performance section).
