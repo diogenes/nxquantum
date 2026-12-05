@@ -156,4 +156,193 @@ defmodule NxQuantum.Interop.OpenQASM3 do
   defp unsupported(construct, details) do
     {:error, Map.merge(%{code: :unsupported_qasm_construct, construct: construct}, details)}
   end
+
+  @known_single %{"h" => :h, "x" => :x, "y" => :y, "z" => :z}
+  @known_rotation %{"rx" => :rx, "ry" => :ry, "rz" => :rz}
+  @known_two_qubit %{"cx" => :cnot, "swap" => :swap}
+  @angle_literal ~r/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/
+  @header ~r/^OPENQASM\s+3(\.0)?$/
+  @include ~r/^include\s+"([^"]*)"$/
+  @qubit_register ~r/^qubit\[(\d+)\]\s+q$/
+  @single_gate ~r/^([a-z]+)\s+q\[(\d+)\]$/
+  @rotation_gate ~r/^([a-z]+)\((.*)\)\s+q\[(\d+)\]$/
+  @two_qubit_gate ~r/^([a-z]+)\s+q\[(\d+)\],\s*q\[(\d+)\]$/
+  @measurement ~r/^c\s*=\s*measure\s+q$/
+
+  @doc """
+  Parses the OpenQASM 3 subset that `to_qasm/2` emits into a circuit.
+
+  Accepts the header, `include "stdgates.inc";`, one `qubit[n] q;` register,
+  the gates `h`, `x`, `y`, `z`, `rx`, `ry`, `rz`, `cx`, and `swap` with literal
+  angles, and `//` comments. Malformed input returns `:invalid_qasm`; any
+  construct outside the subset returns `:unsupported_qasm_construct`, which
+  names it. Measurement and classical bits are not imported yet.
+  """
+  @spec from_qasm(String.t(), keyword()) :: {:ok, Circuit.t()} | {:error, map()}
+  def from_qasm(text, opts \\ []) when is_binary(text) do
+    text
+    |> String.split(["\r\n", "\n"])
+    |> Enum.with_index(1)
+    |> Enum.map(fn {line, number} -> {number, strip_comment(line)} end)
+    |> Enum.reject(fn {_number, line} -> line == "" end)
+    |> Enum.reduce_while({:ok, %{header: false, circuit: nil, opts: opts}}, fn {number, line}, {:ok, state} ->
+      case parse_line(line, number, state) do
+        {:ok, next} -> {:cont, {:ok, next}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+    |> finish()
+  end
+
+  defp strip_comment(line), do: line |> String.replace(~r{//.*$}, "") |> String.trim()
+
+  defp parse_line(line, number, state) do
+    if String.ends_with?(line, ";") do
+      line |> String.slice(0..-2//1) |> String.trim() |> statement(number, line, state)
+    else
+      invalid(number, line, :missing_semicolon)
+    end
+  end
+
+  defp statement(body, number, raw, %{header: false} = state) do
+    if Regex.match?(@header, body) do
+      {:ok, %{state | header: true}}
+    else
+      invalid(number, raw, :missing_header)
+    end
+  end
+
+  defp statement(body, number, raw, state) do
+    cond do
+      String.starts_with?(body, "OPENQASM") -> invalid(number, raw, :duplicate_header)
+      String.starts_with?(body, "include") -> include_statement(body, number, raw, state)
+      String.starts_with?(body, "qubit") -> register(body, number, raw, state)
+      String.starts_with?(body, "bit") -> unsupported_at(:classical_bits, number, raw, %{})
+      Regex.match?(@measurement, body) -> unsupported_at(:measurement, number, raw, %{})
+      true -> gate(body, number, raw, state)
+    end
+  end
+
+  defp include_statement(body, number, raw, state) do
+    case Regex.run(@include, body) do
+      [_, "stdgates.inc"] -> {:ok, state}
+      [_, path] -> unsupported_at(:include, number, raw, %{path: path})
+      nil -> invalid(number, raw, :malformed_include)
+    end
+  end
+
+  defp register(body, number, raw, state) do
+    case Regex.run(@qubit_register, body) do
+      [_, digits] ->
+        qubits = String.to_integer(digits)
+
+        cond do
+          state.circuit != nil -> unsupported_at(:multiple_registers, number, raw, %{})
+          qubits < 1 -> invalid(number, raw, :invalid_qubit_count)
+          true -> {:ok, %{state | circuit: Circuit.new(Keyword.put(state.opts, :qubits, qubits))}}
+        end
+
+      nil ->
+        invalid(number, raw, :malformed_register)
+    end
+  end
+
+  defp gate(_body, number, raw, %{circuit: nil}), do: invalid(number, raw, :missing_qubit_declaration)
+
+  defp gate(body, number, raw, state) do
+    case parse_gate(body) do
+      {:ok, name, wires, params} -> add_gate(state, name, wires, params, number, raw)
+      {:unknown, name} -> unsupported_at(:gate, number, raw, %{gate: name})
+      {:bad_angle, name, text} -> unsupported_at(:unsupported_parameter, number, raw, %{gate: name, text: text})
+      :malformed -> invalid(number, raw, :malformed_gate)
+    end
+  end
+
+  defp parse_gate(body) do
+    [name | _] = Regex.split(~r/[\s(]/, body, parts: 2)
+
+    cond do
+      Map.has_key?(@known_single, name) ->
+        case Regex.run(@single_gate, body) do
+          [_, _, wire] -> {:ok, @known_single[name], [String.to_integer(wire)], []}
+          nil -> :malformed
+        end
+
+      Map.has_key?(@known_rotation, name) ->
+        case Regex.run(@rotation_gate, body) do
+          [_, _, text, wire] -> rotation(name, text, wire)
+          nil -> :malformed
+        end
+
+      Map.has_key?(@known_two_qubit, name) ->
+        case Regex.run(@two_qubit_gate, body) do
+          [_, _, a, b] -> {:ok, @known_two_qubit[name], [String.to_integer(a), String.to_integer(b)], []}
+          nil -> :malformed
+        end
+
+      true ->
+        {:unknown, name}
+    end
+  end
+
+  defp rotation(name, text, wire) do
+    case parse_angle(text) do
+      {:ok, theta} -> {:ok, @known_rotation[name], [String.to_integer(wire)], [theta: theta]}
+      :error -> {:bad_angle, name, text}
+    end
+  end
+
+  defp parse_angle(text) do
+    if Regex.match?(@angle_literal, text) do
+      case Float.parse(normalize_literal(text)) do
+        {value, ""} -> {:ok, value}
+        _ -> :error
+      end
+    else
+      :error
+    end
+  end
+
+  defp normalize_literal(text) do
+    text
+    |> then(&Regex.replace(~r/^([+-]?)\./, &1, "\\g{1}0."))
+    |> then(&Regex.replace(~r/(\d)\.(?=[eE]|$)/, &1, "\\g{1}.0"))
+    |> then(&Regex.replace(~r/^([+-]?\d+)([eE])/, &1, "\\g{1}.0\\g{2}"))
+  end
+
+  defp add_gate(state, name, wires, params, number, raw) do
+    qubits = state.circuit.qubits
+
+    cond do
+      Enum.any?(wires, &(&1 >= qubits)) ->
+        invalid(number, raw, :wire_out_of_range)
+
+      length(wires) == 2 and Enum.uniq(wires) != wires ->
+        invalid(number, raw, :repeated_wire)
+
+      true ->
+        operation = GateOperation.new(name, wires, params)
+        {:ok, %{state | circuit: Circuit.add_gate(state.circuit, operation)}}
+    end
+  end
+
+  defp finish({:ok, %{header: false}}), do: {:error, %{code: :invalid_qasm, reason: :missing_header}}
+
+  defp finish({:ok, %{circuit: nil}}),
+    do: {:error, %{code: :invalid_qasm, reason: :missing_qubit_declaration}}
+
+  defp finish({:ok, %{circuit: circuit}}), do: {:ok, circuit}
+  defp finish({:error, _} = error), do: error
+
+  defp invalid(number, raw, reason) do
+    {:error, %{code: :invalid_qasm, reason: reason, line: number, statement: raw}}
+  end
+
+  defp unsupported_at(construct, number, raw, details) do
+    {:error,
+     Map.merge(
+       %{code: :unsupported_qasm_construct, construct: construct, line: number, statement: raw},
+       details
+     )}
+  end
 end

@@ -56,6 +56,15 @@ defmodule NxQuantum.Circuit do
   @spec to_qasm(t(), keyword()) :: {:ok, String.t()} | {:error, map()}
   def to_qasm(%__MODULE__{} = circuit, opts \\ []), do: OpenQASM3.to_qasm(circuit, opts)
 
+  @doc """
+  Experimental. Parses OpenQASM 3 text over the same `stdgates.inc` subset as
+  `to_qasm/2` into a circuit. Malformed input returns `:invalid_qasm`; anything
+  outside the subset returns `:unsupported_qasm_construct`, naming it. Measurement
+  and classical bits are not imported yet. See `NxQuantum.Interop.OpenQASM3`.
+  """
+  @spec from_qasm(String.t(), keyword()) :: {:ok, t()} | {:error, map()}
+  def from_qasm(text, opts \\ []) when is_binary(text), do: OpenQASM3.from_qasm(text, opts)
+
   @spec expectation(t(), keyword()) :: Nx.Tensor.t()
   def expectation(%__MODULE__{} = circuit, opts \\ []) do
     observable = Keyword.fetch!(opts, :observable)
