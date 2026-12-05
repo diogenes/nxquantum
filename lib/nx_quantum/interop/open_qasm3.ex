@@ -263,26 +263,31 @@ defmodule NxQuantum.Interop.OpenQASM3 do
     [name | _] = Regex.split(~r/[\s(]/, body, parts: 2)
 
     cond do
-      Map.has_key?(@known_single, name) ->
-        case Regex.run(@single_gate, body) do
-          [_, _, wire] -> {:ok, @known_single[name], [String.to_integer(wire)], []}
-          nil -> :malformed
-        end
+      Map.has_key?(@known_single, name) -> parse_single(name, body)
+      Map.has_key?(@known_rotation, name) -> parse_rotation(name, body)
+      Map.has_key?(@known_two_qubit, name) -> parse_two_qubit(name, body)
+      true -> {:unknown, name}
+    end
+  end
 
-      Map.has_key?(@known_rotation, name) ->
-        case Regex.run(@rotation_gate, body) do
-          [_, _, text, wire] -> rotation(name, text, wire)
-          nil -> :malformed
-        end
+  defp parse_single(name, body) do
+    case Regex.run(@single_gate, body) do
+      [_, _, wire] -> {:ok, @known_single[name], [String.to_integer(wire)], []}
+      nil -> :malformed
+    end
+  end
 
-      Map.has_key?(@known_two_qubit, name) ->
-        case Regex.run(@two_qubit_gate, body) do
-          [_, _, a, b] -> {:ok, @known_two_qubit[name], [String.to_integer(a), String.to_integer(b)], []}
-          nil -> :malformed
-        end
+  defp parse_rotation(name, body) do
+    case Regex.run(@rotation_gate, body) do
+      [_, _, text, wire] -> rotation(name, text, wire)
+      nil -> :malformed
+    end
+  end
 
-      true ->
-        {:unknown, name}
+  defp parse_two_qubit(name, body) do
+    case Regex.run(@two_qubit_gate, body) do
+      [_, _, a, b] -> {:ok, @known_two_qubit[name], [String.to_integer(a), String.to_integer(b)], []}
+      nil -> :malformed
     end
   end
 
