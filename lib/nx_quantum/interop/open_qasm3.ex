@@ -163,7 +163,7 @@ defmodule NxQuantum.Interop.OpenQASM3 do
   @angle_literal ~r/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/
   @header ~r/^OPENQASM\s+3(\.0)?$/
   @include ~r/^include\s+"([^"]*)"$/
-  @qubit_register ~r/^qubit\[(\d+)\]\s+q$/
+  @qubit_register ~r/^qubit\[(\d+)\]\s+([A-Za-z_]\w*)$/
   @single_gate ~r/^([a-z]+)\s+q\[(\d+)\]$/
   @rotation_gate ~r/^([a-z]+)\((.*)\)\s+q\[(\d+)\]$/
   @two_qubit_gate ~r/^([a-z]+)\s+q\[(\d+)\],\s*q\[(\d+)\]$/
@@ -233,12 +233,13 @@ defmodule NxQuantum.Interop.OpenQASM3 do
 
   defp register(body, number, raw, state) do
     case Regex.run(@qubit_register, body) do
-      [_, digits] ->
+      [_, digits, name] ->
         qubits = String.to_integer(digits)
 
         cond do
           state.circuit != nil -> unsupported_at(:multiple_registers, number, raw, %{})
           qubits < 1 -> invalid(number, raw, :invalid_qubit_count)
+          name != "q" -> unsupported_at(:register_name, number, raw, %{name: name})
           true -> {:ok, %{state | circuit: Circuit.new(Keyword.put(state.opts, :qubits, qubits))}}
         end
 
@@ -328,8 +329,7 @@ defmodule NxQuantum.Interop.OpenQASM3 do
 
   defp finish({:ok, %{header: false}}), do: {:error, %{code: :invalid_qasm, reason: :missing_header}}
 
-  defp finish({:ok, %{circuit: nil}}),
-    do: {:error, %{code: :invalid_qasm, reason: :missing_qubit_declaration}}
+  defp finish({:ok, %{circuit: nil}}), do: {:error, %{code: :invalid_qasm, reason: :missing_qubit_declaration}}
 
   defp finish({:ok, %{circuit: circuit}}), do: {:ok, circuit}
   defp finish({:error, _} = error), do: error

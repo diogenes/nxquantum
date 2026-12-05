@@ -132,6 +132,11 @@ defmodule NxQuantum.Interop.OpenQASM3ImportTest do
               }} = Circuit.from_qasm("OPENQASM 3.0;\nqubit[1] q;\nrx(pi/2) q[0];\n")
     end
 
+    test "names a register that is not called q" do
+      assert {:error, %{code: :unsupported_qasm_construct, construct: :register_name, name: "r"}} =
+               Circuit.from_qasm("OPENQASM 3.0;\nqubit[1] r;\n")
+    end
+
     test "names a second register" do
       assert {:error, %{code: :unsupported_qasm_construct, construct: :multiple_registers}} =
                Circuit.from_qasm("OPENQASM 3.0;\nqubit[1] q;\nqubit[1] r;\n")
