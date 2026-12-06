@@ -83,7 +83,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.Float64Path do
     # CNOT is an involution, so the same index map serves as the gather indices.
     indices =
       for index <- 0..(size - 1) do
-        if (index &&& control_mask) != 0, do: bxor(index, target_mask), else: index
+        if (index &&& control_mask) == 0, do: index, else: bxor(index, target_mask)
       end
 
     Nx.take(state, Nx.tensor(indices, type: {:s, 64}))

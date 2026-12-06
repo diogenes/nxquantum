@@ -8,13 +8,12 @@ defmodule NxQuantum.PrecisionF64Test do
   @analytic_tolerance 1.0e-12
   @agreement_tolerance 1.0e-6
 
-  defp add(circuit, name, wires, params \\ []),
-    do: Circuit.add_gate(circuit, GateOperation.new(name, wires, params))
+  defp add(circuit, name, wires, params \\ []), do: Circuit.add_gate(circuit, GateOperation.new(name, wires, params))
 
   describe "analytic references (precision: :f64)" do
     test "RY(theta) on |0> gives <Z> = cos(theta) to 1e-12" do
       for theta <- [0.0, 0.3, 1.1, :math.pi() / 2, 2.9] do
-        circuit = Circuit.new(qubits: 1) |> add(:ry, [0], theta: theta)
+        circuit = [qubits: 1] |> Circuit.new() |> add(:ry, [0], theta: theta)
         value = Circuit.expectation(circuit, observable: :pauli_z, wire: 0, precision: :f64)
 
         assert Nx.type(value) == {:f, 64}
@@ -24,7 +23,7 @@ defmodule NxQuantum.PrecisionF64Test do
 
     test "the evolved state has norm 1 to 1e-12" do
       circuit =
-        Circuit.new(qubits: 3)
+        [qubits: 3] |> Circuit.new()
         |> add(:h, [0])
         |> add(:ry, [1], theta: 0.7)
         |> add(:cnot, [0, 2])
@@ -36,7 +35,7 @@ defmodule NxQuantum.PrecisionF64Test do
     end
 
     test "a Bell pair has <Z> = 0 on each wire to 1e-12" do
-      circuit = Circuit.new(qubits: 2) |> add(:h, [0]) |> add(:cnot, [0, 1])
+      circuit = [qubits: 2] |> Circuit.new() |> add(:h, [0]) |> add(:cnot, [0, 1])
 
       for wire <- [0, 1] do
         value = Circuit.expectation(circuit, observable: :pauli_z, wire: wire, precision: :f64)
@@ -48,7 +47,7 @@ defmodule NxQuantum.PrecisionF64Test do
   describe "agreement with the f32 engine" do
     test "float64 and the default path agree to 1e-6 on a fixed circuit" do
       circuit =
-        Circuit.new(qubits: 3)
+        [qubits: 3] |> Circuit.new()
         |> add(:h, [0])
         |> add(:rx, [1], theta: 0.55)
         |> add(:cnot, [0, 1])
@@ -67,7 +66,7 @@ defmodule NxQuantum.PrecisionF64Test do
 
   describe "precision isolation" do
     test "an f32 call does not change the result of an f64 call on the same circuit" do
-      circuit = Circuit.new(qubits: 1) |> add(:ry, [0], theta: 0.9)
+      circuit = [qubits: 1] |> Circuit.new() |> add(:ry, [0], theta: 0.9)
 
       _f32 = Circuit.expectation(circuit, observable: :pauli_z, wire: 0)
       f64 = Circuit.expectation(circuit, observable: :pauli_z, wire: 0, precision: :f64)
@@ -77,14 +76,14 @@ defmodule NxQuantum.PrecisionF64Test do
     end
 
     test "the default precision is f32" do
-      circuit = Circuit.new(qubits: 1) |> add(:ry, [0], theta: 0.9)
+      circuit = [qubits: 1] |> Circuit.new() |> add(:ry, [0], theta: 0.9)
       assert Nx.type(Circuit.expectation(circuit, observable: :pauli_z, wire: 0)) == {:f, 32}
     end
   end
 
   describe "typed errors" do
     test "an unknown precision raises" do
-      circuit = Circuit.new(qubits: 1) |> add(:h, [0])
+      circuit = [qubits: 1] |> Circuit.new() |> add(:h, [0])
 
       assert_raise ArgumentError, ~r/precision must be :f32 or :f64/, fn ->
         Circuit.expectation(circuit, observable: :pauli_z, wire: 0, precision: :f16)
@@ -92,7 +91,7 @@ defmodule NxQuantum.PrecisionF64Test do
     end
 
     test "a non-Pauli observable raises under :f64" do
-      circuit = Circuit.new(qubits: 1) |> add(:h, [0])
+      circuit = [qubits: 1] |> Circuit.new() |> add(:h, [0])
 
       assert_raise ArgumentError, ~r/supports the Pauli observables/, fn ->
         Float64Path.expectation(circuit, :hamiltonian, 0)

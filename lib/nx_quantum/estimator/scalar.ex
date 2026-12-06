@@ -30,10 +30,15 @@ defmodule NxQuantum.Estimator.Scalar do
           |> Stochastic.apply_noise(opts)
           |> Stochastic.maybe_sample(opts)
 
-        {:ok, Nx.tensor(estimated, type: {:f, 32}), facts}
+        {:ok, Nx.tensor(estimated, type: output_type(opts)), facts}
       else
-        {:ok, Nx.as_type(tensor, {:f, 32}), facts}
+        {:ok, Nx.as_type(tensor, output_type(opts)), facts}
       end
     end
+  end
+
+  # Experimental precision: :f64 keeps float64 outputs; the default stays float32.
+  defp output_type(opts) do
+    if Keyword.get(opts, :precision) == :f64, do: {:f, 64}, else: {:f, 32}
   end
 end
