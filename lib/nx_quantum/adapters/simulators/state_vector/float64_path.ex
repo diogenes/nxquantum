@@ -72,7 +72,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.Float64Path do
     out0 = Nx.add(Nx.multiply(a, matrix[0][0]), Nx.multiply(b, matrix[0][1]))
     out1 = Nx.add(Nx.multiply(a, matrix[1][0]), Nx.multiply(b, matrix[1][1]))
 
-    out0 |> Nx.concatenate([out1], axis: 1) |> Nx.reshape({1 <<< qubits})
+    [out0, out1] |> Nx.concatenate(axis: 1) |> Nx.reshape({1 <<< qubits})
   end
 
   defp apply_cnot(state, control, target, qubits) do
