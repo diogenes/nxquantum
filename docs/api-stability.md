@@ -96,3 +96,7 @@ Known consumer: FluxQ (separate project) reads these envelopes unchanged and gat
 2. Raising the major floor of a runtime dependency is an `api change`, with a CHANGELOG migration note (example: `nx ~> 1.0` in `[Unreleased]`).
 3. Removing an unused optional dependency relaxes constraints and is not breaking (example: `axon`, dropped in H1.6 PR-A).
 4. Optional backend requirements (`exla`, `torchx`) are env-gated in `mix.exs` when `mix hex.build` runs. A package built with `NXQ_ENABLE_EXLA=0` carries no `exla` requirement, and one built with `NXQ_ENABLE_TORCHX` unset or `0` carries no `torchx` requirement (`torchx` defaults off, `exla` defaults on). `.github/workflows/release.yml` sets both to `"0"` for its dry run, so that dry-run package carries neither. The effective version floor reaches consumers through `nx`. Do not assume an optional requirement is published.
+
+## Experimental precision option (H2.4 slice 1)
+
+Experimental (H2.4 slice 1): `Circuit.expectation/2` accepts `precision: :f32 | :f64` (default `:f32`). `:f64` runs a self-contained complex128 path for `h`, `x`, `y`, `z`, `rx`, `ry`, `rz`, `cnot` and the Pauli observables. It rejects shots, other observables, and `Estimator` or `Sampler` use with a typed `ArgumentError`. The default path is unchanged.

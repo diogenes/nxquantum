@@ -9,6 +9,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
   @behaviour NxQuantum.Ports.Simulator
 
   alias NxQuantum.Adapters.Simulators.StateVector.EvolutionStrategy
+  alias NxQuantum.Adapters.Simulators.StateVector.Float64Path
   alias NxQuantum.Adapters.Simulators.StateVector.EvolvedStateCache
   alias NxQuantum.Adapters.Simulators.StateVector.KeyEncoder
   alias NxQuantum.Adapters.Simulators.StateVector.Matrices
@@ -38,10 +39,36 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
   end
 
   def expectation_with_simulation(%Circuit{} = circuit, opts) do
+    case precision!(opts) do
+      :f32 -> expectation_f32(circuit, opts)
+      :f64 -> expectation_f64(circuit, opts)
+    end
+  end
+
+  defp expectation_f32(%Circuit{} = circuit, opts) do
     %{observable: observable, wire: wire} = circuit.measurement
     {state, run} = evolve_with_cache(circuit, opts)
     value = expectation_for_observable(state, observable, wire, circuit.qubits)
     {Nx.as_type(value, {:f, 32}), simulation_facts(run, @generic_expectation_path)}
+  end
+
+  # Experimental float64 path (H2.4 slice 1). Self-contained: no shared plan or evolved-state cache.
+  defp expectation_f64(%Circuit{} = circuit, opts) do
+    if Keyword.get(opts, :shots) != nil do
+      raise ArgumentError, "precision: :f64 does not support shots yet; use precision: :f32 for sampled runs"
+    end
+
+    %{observable: observable, wire: wire} = circuit.measurement
+    value = Float64Path.expectation(circuit, observable, wire)
+    run = %{cache_status: :bypass, evolution_path: EvolutionStrategy.path_for(circuit), state_backend: :portable}
+    {value, simulation_facts(run, @generic_expectation_path)}
+  end
+
+  defp precision!(opts) do
+    case Keyword.get(opts, :precision, :f32) do
+      precision when precision in [:f32, :f64] -> precision
+      other -> raise ArgumentError, "precision must be :f32 or :f64, got: #{inspect(other)}"
+    end
   end
 
   @impl true
@@ -54,6 +81,10 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
   @impl true
   @spec expectations_with_simulation(Circuit.t(), [map()], keyword()) :: {Nx.Tensor.t(), map()}
   def expectations_with_simulation(%Circuit{} = circuit, observable_specs, opts) when is_list(observable_specs) do
+    if precision!(opts) == :f64 do
+      raise ArgumentError, "precision: :f64 is supported for expectation/2 only in this release"
+    end
+
     if observable_specs == [] do
       {Nx.tensor([], type: {:f, 32}), NxQuantum.Ports.Simulator.unreported_facts()}
     else
