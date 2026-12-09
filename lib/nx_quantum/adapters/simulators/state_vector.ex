@@ -9,8 +9,8 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
   @behaviour NxQuantum.Ports.Simulator
 
   alias NxQuantum.Adapters.Simulators.StateVector.EvolutionStrategy
-  alias NxQuantum.Adapters.Simulators.StateVector.Float64Path
   alias NxQuantum.Adapters.Simulators.StateVector.EvolvedStateCache
+  alias NxQuantum.Adapters.Simulators.StateVector.Float64Path
   alias NxQuantum.Adapters.Simulators.StateVector.KeyEncoder
   alias NxQuantum.Adapters.Simulators.StateVector.Matrices
   alias NxQuantum.Adapters.Simulators.StateVector.PauliExpval

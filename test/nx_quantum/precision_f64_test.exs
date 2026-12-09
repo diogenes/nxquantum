@@ -23,7 +23,8 @@ defmodule NxQuantum.PrecisionF64Test do
 
     test "the evolved state has norm 1 to 1e-12" do
       circuit =
-        [qubits: 3] |> Circuit.new()
+        [qubits: 3]
+        |> Circuit.new()
         |> add(:h, [0])
         |> add(:ry, [1], theta: 0.7)
         |> add(:cnot, [0, 2])
@@ -47,7 +48,8 @@ defmodule NxQuantum.PrecisionF64Test do
   describe "agreement with the f32 engine" do
     test "float64 and the default path agree to 1e-6 on a fixed circuit" do
       circuit =
-        [qubits: 3] |> Circuit.new()
+        [qubits: 3]
+        |> Circuit.new()
         |> add(:h, [0])
         |> add(:rx, [1], theta: 0.55)
         |> add(:cnot, [0, 1])
