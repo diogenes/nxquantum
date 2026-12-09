@@ -366,6 +366,15 @@ Owner decisions (2026-12-04):
 
 First slice: deliverable 4 (`precision` option), checked against an analytic reference (RY(θ) on |0⟩ gives ⟨Z⟩ = cos θ, tolerance 1e-12 in `:f64`). Then deliverable 6, then 1–3 and 5.
 
+Plan note for slice 1 (2026-12-06, owner approval pending):
+- Outcome: `precision: :f64` on `Circuit.expectation/2` and the `Estimator` scalar outputs runs a real complex128 path. Sampler is out of scope.
+- Owner: state-vector adapter (matrix library, state, evolved-state cache) and the estimator output cast. Additive `api change`.
+- Required: a real f64 path. Casting a complex64 result afterwards is not acceptable, because it cannot meet a 1e-12 tolerance.
+- Required: single-gate caches (`Cache.fetch({:single_gate, name}, ...)`) and the evolved-state cache key include the precision, so an f32 entry is never served for an f64 request.
+- Files (expected): `state_vector/matrix_library.ex`, `state_vector/state.ex`, `state_vector/compiled_plan.ex`, `state_vector/pauli_expval.ex`, `state_vector/pauli_expval/fused_single_wire.ex`, `state_vector.ex` (cache key and output cast), `estimator/scalar.ex`, `estimator/batch/strategies/deterministic.ex`, `option_keys.ex` (allow-list), plus `docs/api-stability.md` and CHANGELOG.
+- Acceptance: (a) RY(θ) on |0⟩ gives ⟨Z⟩ = cos θ within 1e-12 in `:f64`; (b) state norm is 1 within 1e-12 in `:f64`; (c) the default `:f32` path is byte-identical, checked with `bench/numerics_digest.exs` run before and after; (d) an f32 call followed by an f64 call on the same circuit returns f64 values, not cached f32 ones.
+- Risk: the change spans about 12 modules, and the sandbox cannot compile, so CI rounds will decide the outcome. Gradient (adjoint) and batch paths stay f32 in this slice and are not claimed for f64.
+
 Goal:
 
 1. State evolution runs as compiled, fused programs on the selected backend, including EXLA on host CPU or one GPU. This closes KG-16 (PD-3).
