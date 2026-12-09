@@ -26,6 +26,7 @@ defmodule NxQuantum.OptionKeys do
     :wire,
     :shots,
     :seed,
+    :precision,
     :noise,
     :runtime_profile,
     :fallback_policy,
