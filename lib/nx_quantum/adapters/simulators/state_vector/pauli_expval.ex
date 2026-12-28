@@ -160,9 +160,10 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.PauliExpval do
   end
 
   defp expectation_with_prepared_term(state, %{kind: :generic} = prepared_term) do
-    flipped = Nx.take(state, prepared_term.permutation)
-    signed = apply_signs(flipped, prepared_term.signs)
-    phased = apply_phase(signed, prepared_term.coeff_tensor)
+    # Sparse terms encode X^x Z^z: apply Z at the source index, then X.
+    signed = apply_signs(state, prepared_term.signs)
+    flipped = Nx.take(signed, prepared_term.permutation)
+    phased = apply_phase(flipped, prepared_term.coeff_tensor)
     bra = Nx.conjugate(Nx.as_type(state, {:c, 64}))
     ket = Nx.as_type(phased, {:c, 64})
     Nx.real(Nx.sum(Nx.multiply(bra, ket)))
