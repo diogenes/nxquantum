@@ -100,6 +100,9 @@ jobs:
       MIX_ENV: test
       NXQ_ENABLE_EXLA: "1"
       NXQ_ENABLE_TORCHX: "0"
+      # XLA 0.11 headers fail to compile with the runner GCC template parser.
+      CC: clang-20
+      CXX: clang++-20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -117,16 +120,17 @@ jobs:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-exla-${{ hashFiles('**/mix.lock') }}
+          key: ${{ runner.os }}-mix-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-exla-clang20-${{ hashFiles('**/mix.lock') }}
           restore-keys: |
-            ${{ runner.os }}-mix-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-exla-
-            ${{ runner.os }}-mix-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
+            ${{ runner.os }}-mix-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-exla-clang20-
 
       - name: Install deps
         run: mix deps.get
 
       - name: Compile
-        run: mix compile --warnings-as-errors
+        run: |
+          $CXX --version
+          mix compile --warnings-as-errors
 
       - name: Test
         run: |
