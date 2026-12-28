@@ -6,7 +6,11 @@ Planned as 0.12.0. Not yet on Hex; 0.11.0 is the latest release.
 
 ### Toolchain
 
-- CI, release, and the mise pin move to the latest patch releases: Elixir 1.20.5 / OTP 29.1.3 (from 1.20.4 / 29.1.2). The supported floor stays Elixir 1.19.1 / OTP 28.1. Nx stays at 1.0.0, which is the latest release of the dependency.
+- CI, release, and the mise pin move to the latest patch releases: Elixir 1.20.5 / OTP 29.1.3 (from 1.20.4 / 29.1.2). The supported floor stays Elixir 1.19.1 / OTP 28.1. The Nx 1.x dependency compatibility floor is unchanged.
+
+### Dependencies
+
+- Refresh the lockfile to Nx, EXLA and Torchx 1.1.0 and the latest compatible transitive and development packages. The existing `~> 1.0` compatibility constraints are unchanged. Nx 1.1 supports empty tensors, so the deterministic estimator's internal empty-observable path now returns its intended empty float32 result rather than triggering the old Nx exception. XLA remains at 0.11.0 under EXLA's compatibility constraint.
 
 ### Fixed
 
