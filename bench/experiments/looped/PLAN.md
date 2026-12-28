@@ -1,0 +1,12 @@
+# Looped circuit execution research spike
+
+Base: 639e8cc. Intent: performance research; no public API, dependency, roadmap or production simulator change. Owner: numerical runtime/estimation (H2.4/H2.6/H2.9). Source: https://arxiv.org/html/2612.41432v1 (preprint; peer review and Lean certification not established). This is inspiration, not a novel quantum algorithm from the paper. PennyLane already offers captured loops (https://docs.pennylane.ai/en/stable/code/api/pennylane.for_loop.html); exact Clifford composition is a standard mathematical technique. These hypotheses are for the BEAM implementation only.
+
+## Plan note (pass with risks)
+1. Repeated block: prepare an existing single-qubit/CNOT plan once, represent repetitions as a runtime loop, compare expanded State.apply_operations, host repeated plan, and Nx.Defn loop. 1, 10, 100, 1000 repetitions; norm/error compared against current engine and analytic RY. Measure cold and warm latency, structural plan size. No dense n-qubit unitary. H2.4 integration only if measured benefit; evaluate EXLA separately.
+2. Clifford: exact signed Pauli representation i^p X^x Z^z; reverse conjugation via H, X, Y, Z, CNOT; square the generator-image map and apply selected powers. Compare direct gate-by-gate conjugation and small state-vector expectations; benchmark varying n/repetitions, include setup costs. No general non-Clifford claim.
+3. Krylov: generate expectation trajectory of U^k applied to initial state using state reuse vs independent expanded circuits, compare all steps and norm. Benchmark per trajectory; read-only simulator sampling can later consume each state, actual stochastic SKQD not in scope.
+4. Dependency updates in separate clone/patch. Keep baseline versions for experiments. Run test and quality suites on both where feasible. Backend results must be explicit, not extrapolated.
+5. No merge or public API change; deliver patches and reproducible commands, recommend only after verification. No commits of benchmark raw results to main per existing owner decision.
+
+Acceptance: fixed fixtures; f32 state max absolute error <= 2e-6 for short circuits (long runs report measured drift and compare like-for-like); Clifford exact integer signs and masks, state-vector expectation <= 1e-6; Krylov vectors <= 2e-6 at each tested depth. Additional errors: negative reps, non-Clifford gates, zero repetitions. Baseline and experiment evidence recorded separately.
