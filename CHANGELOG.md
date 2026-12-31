@@ -22,6 +22,8 @@ Planned as 0.12.0. Not yet on Hex; 0.11.0 is the latest release.
 
 ### Upgrading from 0.11.0
 
+- Empty observables: `Estimator.run(circuit, observables: [])` raises `cannot build empty tensor` on Nx 1.0, as before; Nx 1.1 returns an empty float32 tensor. Use a non-empty list for Nx 1.0 compatibility.
+- EXLA 1.0 consumers may need to constrain `fine` to `~> 0.1.0`; Fine 0.2.0 was observed to fail native compilation with EXLA 1.0.0. Do not apply this constraint to EXLA 1.1. See `docs/api-stability.md`.
 - Dependency currency (H1.6 PR-A, `api change`: the runtime dependency floor moved). Migration note:
   - What changed:
     - Runtime dependency `nx ~> 0.10` is now `nx ~> 1.0`.

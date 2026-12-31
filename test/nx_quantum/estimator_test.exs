@@ -9,6 +9,28 @@ defmodule NxQuantum.EstimatorTest do
   alias NxQuantum.Gates
   alias NxQuantum.Ports.Simulator
 
+  describe "empty observable compatibility" do
+    test "a non-empty observable remains available at the Nx compatibility floor" do
+      circuit = Circuit.new(qubits: 1)
+      assert {:ok, result} = Estimator.run(circuit, observables: [:pauli_z])
+      assert_in_delta hd(Nx.to_flat_list(result.values)), 1.0, 1.0e-6
+    end
+
+    test "empty observables follow the installed Nx version's tensor support" do
+      circuit = Circuit.new(qubits: 1)
+
+      if Version.match?(to_string(Application.spec(:nx, :vsn)), "~> 1.0.0") do
+        assert_raise RuntimeError, ~r/cannot build empty tensor/, fn ->
+          Estimator.run(circuit, observables: [])
+        end
+      else
+        assert {:ok, result} = Estimator.run(circuit, observables: [])
+        assert Nx.shape(result.values) == {0}
+        assert Nx.type(result.values) == {:f, 32}
+      end
+    end
+  end
+
   describe "expectation_result/2" do
     test "returns typed error for unsupported runtime profile" do
       circuit = [qubits: 1] |> Circuit.new() |> Map.put(:measurement, %{observable: :pauli_z, wire: 0})

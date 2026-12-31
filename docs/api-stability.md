@@ -90,12 +90,20 @@ Applies to job, result, and error envelopes produced by `NxQuantum.ProviderBridg
 
 Known consumer: FluxQ (separate project) reads these envelopes unchanged and gates releases on the snapshot files (its G2 gate).
 
+## Empty observable compatibility
+
+`Estimator.run(circuit, observables: [])` depends on the installed Nx version. On Nx 1.0 it raises `RuntimeError` (`cannot build empty tensor`), as in the 0.11.0 implementation. On Nx 1.1 it returns an empty `{:f, 32}` tensor. Use a non-empty observable list when supporting Nx 1.0; no change to this behavior is implied by the dependency floor.
+
 ## Dependency Policy
 
 1. NxQuantum tracks the latest stable Nx ecosystem and Elixir/OTP releases. This is checked at each minor release cut (`docs/release-process.md`).
 2. Raising the major floor of a runtime dependency is an `api change`, with a CHANGELOG migration note (example: `nx ~> 1.0` in `[Unreleased]`).
 3. Removing an unused optional dependency relaxes constraints and is not breaking (example: `axon`, dropped in H1.6 PR-A).
 4. Optional backend requirements (`exla`, `torchx`) are env-gated in `mix.exs` when `mix hex.build` runs. A package built with `NXQ_ENABLE_EXLA=0` carries no `exla` requirement, and one built with `NXQ_ENABLE_TORCHX` unset or `0` carries no `torchx` requirement (`torchx` defaults off, `exla` defaults on). `.github/workflows/release.yml` sets both to `"0"` for its dry run, so that dry-run package carries neither. The effective version floor reaches consumers through `nx`. Do not assume an optional requirement is published.
+
+### EXLA 1.0 dependency resolution
+
+A consumer using EXLA 1.0.0 may resolve its `fine ~> 0.1` requirement to Fine 0.2.0, which fails to compile the EXLA native extension. For the EXLA 1.0 line, add `{:fine, "~> 0.1.0"}` to the consumer's dependencies to constrain resolution to Fine 0.1.x. A local CPU smoke test with Nx/EXLA 1.0.0 and Fine 0.1.6 passed. Do not apply that constraint to EXLA 1.1, which requires Fine 0.2.x. The consumer must declare the backend it uses; a dry-run package built with both backend flags off does not declare either backend.
 
 ## Experimental precision option (H2.4 slice 1)
 
