@@ -73,6 +73,14 @@ What this means:
 
 Changing the precision is a public contract change (the output dtype of `expectation/2`). Reopen KG-10 with an `api change` intent if an external user needs float64 agreement, or if a benchmark shows a cheap path to complex128.
 
+## Compiled state evolution (H2.4, in progress)
+
+For `:f32` simulations on an available `:cpu_compiled` or `:nvidia_gpu_compiled` EXLA profile, the initial complex64 state and the circuit's H/X/Y/Z, RX/RY/RZ and CNOT operations execute together in one compiled `Nx.Defn` program. The portable profile retains its existing real or complex evolution paths. Experimental `:f64` expectations still use their independent complex128 path and do not yet follow the requested runtime profile. Torchx is unchanged. When an EXLA client is unavailable, the direct simulator adapter retains the portable path; public runtime profile resolution keeps its documented fallback policy.
+
+The program's gate coefficients and CNOT permutations are dynamic inputs. The internal executable cache retains at most 16 distinct topology/type/shape/compiler/client entries in FIFO order. Sixteen is a conservative fixed entry-count limit for this first slice, not an empirically tuned optimum. A seventeenth distinct key evicts the oldest; it will compile again when reused. A caller already using an evicted program keeps its own reference until it finishes. Native executable memory is opaque, so neither a byte nor RSS limit is guaranteed. Other Nx/EXLA caches are outside this limit.
+
+Compilation has an up-front cost and can lose on shallow or one-shot circuits. The default remains `:cpu_portable`; select compiled execution for workloads that justify it. `MIX_ENV=test NXQ_ENABLE_EXLA=1 NXQ_ENABLE_TORCHX=0 mix run bench/h24_compiled_evolution.exs` compares fixed complex circuits on EXLA host CPU with synchronized output and evolved-state cache bypass. Results are internal and host-specific; no GPU performance is claimed. Gate-block fusion, broader f64, batching and adjoint improvements remain separate H2.4 work.
+
 ## Evolution Path Metadata
 
 `NxQuantum.Estimator.run/2` results carry `metadata.simulation` (experimental, additive, KG-20). It reports which state-vector evolution path produced the state for that call. The fields are plain atoms and module names, and they never change numeric results.
@@ -80,13 +88,13 @@ Changing the precision is a public contract change (the output dtype of `expecta
 | Field | Values | Meaning |
 | --- | --- | --- |
 | `method` | `:state_vector` or `nil` | `:state_vector` when the state was produced, or served from the evolved-state cache, in this call. `nil` when the simulator does not report the field. A cache hit is still `:state_vector`; read `strategy_observability.cache_status` to tell a hit from a miss. |
-| `evolution_path` | `:real_pauli_z`, `:complex`, `:mixed`, or `nil` | `:real_pauli_z` when the real-amplitude path ran (H, X, Z, RY, and CNOT only, with a `pauli_z` measurement). `:complex` otherwise, including the experimental `precision: :f64` complex128 path even when its gates qualify for the real-amplitude optimization. `nil` when the state was served from the evolved-state cache, so no evolution ran in this call. `:mixed` when one call evolved with different paths. |
-| `state_backend` | `:portable`, `:compiled`, `:other`, `:mixed`, or `nil` | A neutral label for the backend of the state tensor after the runtime transfer. `:portable` for `Nx.BinaryBackend`, `:compiled` for the EXLA backend, `:other` for any other backend. The Nx module itself is not exposed. The experimental `:f64` path runs on the process-default Nx backend without applying the requested runtime profile. A failed transfer is not an error: the field then reports the backend the state actually has, which can differ from the requested profile. |
+| `evolution_path` | `:real_pauli_z`, `:complex`, `:mixed`, or `nil` | `:real_pauli_z` when the real-amplitude path ran (H, X, Z, RY, and CNOT only, with a `pauli_z` measurement). `:complex` for compiled f32 execution and otherwise, including the experimental `precision: :f64` complex128 path even when its gates qualify for the real-amplitude optimization. `nil` when the state was served from the evolved-state cache, so no evolution ran in this call. `:mixed` when one call evolved with different paths. |
+| `state_backend` | `:portable`, `:compiled`, `:other`, `:mixed`, or `nil` | A neutral label for the backend of the state tensor after evolution or runtime transfer. `:portable` for `Nx.BinaryBackend`, `:compiled` for the EXLA backend, `:other` for any other backend. The Nx module itself is not exposed. The experimental `:f64` path runs on the process-default Nx backend without applying the requested runtime profile. A failed transfer is not an error: the field then reports the backend the state actually has, which can differ from the requested profile. |
 | `expectation_path` | `:fused_single_wire`, `:generic`, `:mixed`, or `nil` | `:fused_single_wire` when the fused single-wire Pauli kernel evaluated the observables. This is reported from the branch that ran, and that branch is taken only for at least 24 single-wire Pauli terms on at most 12 qubits in a non-parallel plan. `:generic` for every other evaluation. `nil` when no observable was evaluated in this call. |
 
 Not reported, because the code has no choice to report:
 
-- Gate application always runs through the compiled execution plan, so there is no "compiled-plan vs per-gate" field.
+- The existing fields report amplitude representation and final state backend; they do not distinguish EXLA whole-program execution from a transfer. A cache hit reports no evolution path.
 - Expectation kernels run on the state tensor's backend (`backend_from_state/1` in `pauli_expval/fused_single_wire.ex`), so there is no separate `expectation_backend`. Read `state_backend` for both.
 
 The facts reach the Estimator through the return value of the simulator port (`expectation_with_simulation/2` and `expectations_with_simulation/3` in `NxQuantum.Ports.Simulator`), not through process state. A simulator that does not implement those callbacks reports nil fields.

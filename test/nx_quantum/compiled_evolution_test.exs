@@ -1,7 +1,6 @@
 defmodule NxQuantum.CompiledEvolutionTest do
   use ExUnit.Case, async: false
 
-  alias EXLA.Defn.LockedCache
   alias Nx.Defn.Evaluator
   alias NxQuantum.Adapters.Simulators.StateVector
   alias NxQuantum.Adapters.Simulators.StateVector.CompiledEvolution
@@ -72,6 +71,18 @@ defmodule NxQuantum.CompiledEvolutionTest do
   test "empty circuits preserve the zero basis state" do
     actual = CompiledEvolution.evolve(Circuit.new(qubits: 3), compiler: Evaluator)
     assert Nx.to_flat_list(actual) == [Complex.new(1, 0) | List.duplicate(Complex.new(0, 0), 7)]
+  end
+
+  test "portable runtime keeps its real evolution path" do
+    circuit = [qubits: 1] |> Circuit.new() |> add(:ry, [0], theta: 0.7)
+    circuit = %{circuit | measurement: %{observable: :pauli_z, wire: 0}}
+
+    {value, facts} =
+      StateVector.expectation_with_simulation(circuit, runtime_profile: :cpu_portable, cache_evolved_state: false)
+
+    assert facts.evolution_path == :real_pauli_z
+    assert facts.state_backend == :portable
+    assert_in_delta Nx.to_number(value), :math.cos(0.7), 1.0e-6
   end
 
   if Code.ensure_loaded?(EXLA) do
@@ -148,11 +159,41 @@ defmodule NxQuantum.CompiledEvolutionTest do
     test "explicit compilation does not populate the upstream EXLA cache" do
       cache = NxQuantum.Adapters.Simulators.StateVector.CompiledProgramCache
       cache.reset()
-      before = :ets.info(LockedCache, :size)
+      before = :ets.info(:"Elixir.EXLA.Defn.LockedCache", :size)
       circuit = [qubits: 9] |> Circuit.new() |> add(:rx, [8], theta: 0.987) |> add(:cnot, [8, 3])
       _ = circuit |> CompiledEvolution.evolve(compiler: EXLA, client: :host) |> Nx.to_binary()
-      assert :ets.info(LockedCache, :size) == before
+      assert :ets.info(:"Elixir.EXLA.Defn.LockedCache", :size) == before
       assert cache.size() == 1
+    end
+
+    test "EXLA agrees with f64 reference across widths and seeds" do
+      for seed <- [11, 29, 71], qubits <- [1, 4, 10] do
+        {ops, _} =
+          Enum.map_reduce(1..8, :rand.seed_s(:exsss, {seed, qubits, 19}), fn i, rng ->
+            {wire1, rng} = :rand.uniform_s(qubits, rng)
+            {value, rng} = :rand.uniform_s(rng)
+            wire = wire1 - 1
+
+            op =
+              cond do
+                rem(i, 4) == 0 and qubits > 1 -> GateOperation.new(:cnot, [wire, rem(wire + 1, qubits)])
+                rem(i, 4) == 1 -> GateOperation.new(:y, [wire])
+                rem(i, 4) == 2 -> GateOperation.new(:rz, [wire], theta: value * 2 - 1)
+                true -> GateOperation.new(:ry, [wire], theta: value * 2 - 1)
+              end
+
+            {op, rng}
+          end)
+
+        circuit = Enum.reduce(ops, Circuit.new(qubits: qubits), &Circuit.add_gate(&2, &1))
+
+        actual =
+          circuit |> CompiledEvolution.evolve(compiler: EXLA, client: :host) |> Nx.backend_transfer(Nx.BinaryBackend)
+
+        expected = Float64Path.evolve(circuit)
+        error = Nx.to_number(Nx.reduce_max(Nx.abs(Nx.subtract(actual, expected))))
+        assert error < 1.0e-6, "seed=#{seed}, qubits=#{qubits}, error=#{error}"
+      end
     end
 
     test "EXLA executes the plan and retains the state on its host backend" do
