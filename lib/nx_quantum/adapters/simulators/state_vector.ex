@@ -61,8 +61,8 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
     end
 
     %{observable: observable, wire: wire} = circuit.measurement
-    value = Float64Path.expectation(circuit, observable, wire)
-    run = %{cache_status: :bypass, evolution_path: EvolutionStrategy.path_for(circuit), state_backend: :portable}
+    {value, state} = Float64Path.expectation_with_state(circuit, observable, wire)
+    run = %{cache_status: :bypass, evolution_path: :complex, state_backend: state_backend(state)}
     {value, simulation_facts(run, @generic_expectation_path)}
   end
 
