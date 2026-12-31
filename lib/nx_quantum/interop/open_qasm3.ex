@@ -93,7 +93,7 @@ defmodule NxQuantum.Interop.OpenQASM3 do
   end
 
   defp gate_line(%GateOperation{name: name, wires: [a, b], params: params}, _index)
-       when is_map_key(@two_qubit_gates, name) and map_size(params) == 0 do
+       when is_map_key(@two_qubit_gates, name) and map_size(params) == 0 and a != b do
     {:ok, "#{@two_qubit_gates[name]} q[#{a}], q[#{b}];"}
   end
 
@@ -116,13 +116,14 @@ defmodule NxQuantum.Interop.OpenQASM3 do
   end
 
   defp theta_literal(name, %{theta: %Nx.Tensor{} = tensor}, index) do
-    if Nx.shape(tensor) == {} do
+    if Nx.shape(tensor) == {} and tensor.vectorized_axes == [] do
       tensor |> Nx.to_number() |> float_literal(name, index)
     else
       unsupported(:non_scalar_parameter, %{
         gate: name,
         parameter: :theta,
         shape: Nx.shape(tensor),
+        vectorized_axes: tensor.vectorized_axes,
         operation_index: index
       })
     end
@@ -141,8 +142,16 @@ defmodule NxQuantum.Interop.OpenQASM3 do
     })
   end
 
-  defp float_literal(value, _name, _index) when is_number(value) do
+  defp float_literal(value, name, index) when is_number(value) do
     {:ok, Float.to_string(value * 1.0)}
+  rescue
+    ArithmeticError ->
+      unsupported(:non_finite_parameter, %{
+        gate: name,
+        parameter: :theta,
+        reason: :not_representable_as_float,
+        operation_index: index
+      })
   end
 
   defp float_literal(value, name, index) when is_atom(value) do
