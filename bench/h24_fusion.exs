@@ -41,6 +41,25 @@ defmodule H24FusionBench do
     end)
   end
 
+  # A uniform 8-gate repeat supports independently varying active-wire count.
+  defp operations(:dense_uniform, active, reps, offset) do
+    count = length(active)
+
+    Enum.map(0..(8 * reps - 1), fn i ->
+      wire = Enum.at(active, rem(i, count))
+      target = Enum.at(active, rem(i + 1, count))
+      theta = 0.2 + :math.sin(i * 0.17) + offset
+
+      case rem(i, 4) do
+        0 when count > 1 -> op(:cnot, [wire, target])
+        0 -> op(:h, [wire])
+        1 -> op(:rx, [wire], theta: theta)
+        2 -> op(:ry, [wire], theta: theta / 3)
+        3 -> op(:y, [wire])
+      end
+    end)
+  end
+
   defp operations(:diagonal, active, reps, offset) do
     Enum.map(active, &op(:h, [&1])) ++
       Enum.flat_map(1..reps, fn i ->
@@ -95,8 +114,15 @@ defmodule H24FusionBench do
 
   defp delta(a, b), do: Nx.to_number(Nx.reduce_max(Nx.abs(Nx.subtract(a, b))))
 
-  def run(compiler, type, qubits, reps, count, cap, scenario) do
-    active = [0, 1, qubits - 2, qubits - 1]
+  def run(compiler, type, qubits, reps, count, cap, scenario, active_count \\ 4) do
+    active =
+      case active_count do
+        1 -> [qubits - 1]
+        2 -> [0, qubits - 1]
+        3 -> [0, div(qubits, 2), qubits - 1]
+        4 -> [0, 1, qubits - 2, qubits - 1]
+      end
+
     ops = operations(scenario, active, reps, 0.0)
     changed = operations(scenario, active, reps, 0.197)
     state = Fixtures.initial(qubits, type)
@@ -138,6 +164,7 @@ defmodule H24FusionBench do
         width: qubits,
         scenario: scenario,
         cap: cap,
+        active_wires: active_count,
         gates: length(ops),
         fused_blocks: length(fused),
         block_shapes: Enum.frequencies(Enum.map(fused, &{&1.kind, length(&1.wires), length(&1.steps)})),
@@ -148,21 +175,34 @@ defmodule H24FusionBench do
         changed_direct_us: changed_direct_us,
         changed_fused_us: changed_fused_us,
         state_max_error: delta(direct_result, fused_result),
-        changed_max_error: delta(changed_direct, changed_fused)
-      }, label: "fusion_benchmark", limit: :infinity)
+        changed_max_error: delta(changed_direct, changed_fused),
+        direct_norm_error: abs(Nx.to_number(Nx.sum(Nx.pow(Nx.abs(direct_result), 2))) - 1.0),
+        fused_norm_error: abs(Nx.to_number(Nx.sum(Nx.pow(Nx.abs(fused_result), 2))) - 1.0)
+      },
+      label: "fusion_benchmark",
+      limit: :infinity
+    )
   end
 end
 
-case Enum.reject(System.argv(), &(&1 == "--")) do
-  [compiler, precision, width, reps, count, cap, scenario]
+args = Enum.reject(System.argv(), &(&1 == "--"))
+args = if length(args) == 7, do: args ++ ["4"], else: args
+
+case args do
+  [compiler, precision, width, reps, count, cap, scenario, active]
   when compiler in ["eval", "exla"] and precision in ["f32", "f64"] and
-         scenario in ["repeated", "diagonal", "mixed", "shallow"] ->
+         scenario in ["repeated", "diagonal", "mixed", "shallow", "dense_uniform"] ->
     q = String.to_integer(width)
     n = String.to_integer(reps)
     samples = String.to_integer(count)
-    if q < 4 or n < 1 or samples < 1, do: raise("invalid workload")
+    active_count = String.to_integer(active)
+    if q < 4 or n < 1 or samples < 1 or active_count not in 1..4, do: raise("invalid workload")
+
+    if active_count != 4 and scenario in ["repeated", "mixed", "shallow"],
+      do: raise("scenario requires four active wires")
+
     type = if precision == "f64", do: {:c, 128}, else: {:c, 64}
-    if compiler == "exla" and !Code.ensure_loaded?(EXLA), do: raise("EXLA is not available")
+    if compiler == "exla", do: Application.ensure_all_started(:exla)
 
     H24FusionBench.run(
       String.to_existing_atom(compiler),
@@ -171,12 +211,13 @@ case Enum.reject(System.argv(), &(&1 == "--")) do
       n,
       samples,
       String.to_integer(cap),
-      String.to_existing_atom(scenario)
+      String.to_existing_atom(scenario),
+      active_count
     )
 
   [] ->
     H24FusionBench.run(:eval, {:c, 64}, 10, 4, 3, 4, :repeated)
 
   _ ->
-    raise("usage: compiler precision width reps warm_samples cap scenario")
+    raise("usage: compiler precision width reps warm_samples cap scenario [active_wire_count]")
 end

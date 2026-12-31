@@ -10,21 +10,76 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.Fusion do
   @diagonal_gates [:z, :rz]
   @max_block_wires 4
 
+  # Initial host/c64 heuristic from the measured 16–18q workloads. This is
+  # not a universal crossover. Keep short and very long greedy runs direct,
+  # without extrapolating local-matrix roundoff/compile cost beyond evidence.
+  @selection_min_qubits 16
+  @selection_gate_counts 64..96
+  @diagonal_small_width_gate_counts 80..96
+  @diagonal_wide_qubits 18
+
   @spec plan([GateOperation.t()], pos_integer(), pos_integer()) :: [map()]
   def plan(operations, qubits, max_wires \\ @max_block_wires) do
     validate_dimensions!(qubits, max_wires)
 
+    operations
+    |> groups(qubits, max_wires)
+    |> Enum.map(&finish(&1, qubits))
+  end
+
+  @spec selected_plan([GateOperation.t()], pos_integer()) :: :unfused | {:fused, [map()]}
+  def selected_plan(operations, qubits) do
+    validate_dimensions!(qubits, @max_block_wires)
+
+    if qubits < @selection_min_qubits do
+      :unfused
+    else
+      candidates = groups(operations, qubits, @max_block_wires)
+
+      if Enum.any?(candidates, &eligible?(&1, qubits)) do
+        blocks = Enum.flat_map(candidates, &selected_blocks(&1, qubits))
+        {:fused, blocks}
+      else
+        :unfused
+      end
+    end
+  end
+
+  # End-to-end 64-gate diagonal runs at width 16 were mixed even when
+  # isolated kernels improved. Require the stronger measured 80-gate
+  # threshold there; width 18 had repeatable gains already at 64.
+  defp eligible?(%{kind: :diagonal, reversed_steps: steps}, qubits) when qubits < @diagonal_wide_qubits,
+    do: length(steps) in @diagonal_small_width_gate_counts
+
+  defp eligible?(group, _qubits), do: length(group.reversed_steps) in @selection_gate_counts
+
+  defp selected_blocks(group, qubits) do
+    if eligible?(group, qubits) do
+      [finish(group, qubits)]
+    else
+      group.reversed_steps
+      |> Enum.reverse()
+      |> Enum.map(fn step -> step |> singleton(group.kind) |> finish(qubits) end)
+    end
+  end
+
+  defp singleton({:single, wire, _index} = step, kind), do: %{kind: kind, wires: [wire], reversed_steps: [step]}
+
+  defp singleton({:cnot, control, target, _index} = step, kind),
+    do: %{kind: kind, wires: Enum.sort([control, target]), reversed_steps: [step]}
+
+  defp groups(operations, qubits, max_wires) do
     {finished, pending} =
       operations
       |> Enum.with_index()
       |> Enum.reduce({[], nil}, fn {op, index}, {finished, pending} ->
         group = describe!(op, index, qubits)
-        extend_or_flush(group, pending, finished, qubits, max_wires)
+        extend_or_flush(group, pending, finished, max_wires)
       end)
 
     case pending do
       nil -> Enum.reverse(finished)
-      group -> Enum.reverse([finish(group, qubits) | finished])
+      group -> Enum.reverse([group | finished])
     end
   end
 
@@ -68,15 +123,15 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.Fusion do
     end
   end
 
-  defp extend_or_flush(group, nil, finished, _qubits, _max_wires), do: {finished, group}
+  defp extend_or_flush(group, nil, finished, _max_wires), do: {finished, group}
 
-  defp extend_or_flush(group, pending, finished, qubits, max_wires) do
+  defp extend_or_flush(group, pending, finished, max_wires) do
     union = Enum.sort(Enum.uniq(pending.wires ++ group.wires))
 
     if pending.kind == group.kind and length(union) <= max_wires do
       {finished, %{pending | wires: union, reversed_steps: group.reversed_steps ++ pending.reversed_steps}}
     else
-      {[finish(pending, qubits) | finished], group}
+      {[pending | finished], group}
     end
   end
 

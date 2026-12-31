@@ -217,6 +217,11 @@ defmodule NxQuantum.FusionTest do
   end
 
   if Code.ensure_loaded?(EXLA) do
+    setup do
+      assert {:ok, _} = Application.ensure_all_started(:exla)
+      :ok
+    end
+
     test "native EXLA reuses one fused executable for changed dynamic c64/c128 inputs" do
       for type <- [{:c, 64}, {:c, 128}] do
         ops = [

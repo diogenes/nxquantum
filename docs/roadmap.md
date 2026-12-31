@@ -64,7 +64,7 @@ Known gaps:
 | KG-13 | The OpenTelemetry-named observability adapter (`lib/nx_quantum/adapters/observability/open_telemetry.ex`) records spans, metrics, and logs in the process dictionary; there is no OpenTelemetry dependency or exporter, and `docs/observability.md` calls it the production emitter adapter | unassigned (owner decision) |
 | KG-14 | `ProviderBridge.Serialization` raises on struct values (`Nx.Tensor`, `DateTime`, `MapSet`) in envelope payload, metadata, reason, or response (`lib/nx_quantum/provider_bridge/serialization.ex`, `stringify_value/1` → `stringify_keys/1`), contrary to `serialize/1`'s `{:ok, String.t()}` spec. A fix needs a v1 encoding decision under the Envelope Compatibility Policy | unassigned (owner decision) |
 | KG-15 | The acceptance scenario 'Calibration payload provenance is normalized' (`features/provider_mitigation_calibration_contracts.feature`) asserts a constant its own step injects; `CalibrationPayload.validate/1` drops provenance | unassigned (owner decision) |
-| KG-16 | Historically `cpu_compiled` evolved on the default backend and only transferred the result to EXLA. The first H2.4 compiled-evolution slice executes supported f32 circuits as one EXLA program on the selected client; f64, fusion and batching remain separate work. | H2.4 in progress (PD-3) |
+| KG-16 | Historically `cpu_compiled` evolved on the default backend and only transferred the result to EXLA. The first H2.4 compiled-evolution slice executes supported f32 circuits as one EXLA program on the selected client; the selective host fusion slice adds bounded local products for measured workloads. Broader f64 and batching remain separate work. | H2.4 in progress (PD-3) |
 | KG-17 | The state-vector structure cache is capped at 4096 entries, not by bytes (`lib/nx_quantum/adapters/simulators/state_vector/cache.ex`). Each CNOT permutation is an s64 tensor of 2^n entries (`lib/nx_quantum/adapters/simulators/state_vector/matrix_library.ex`), which is 134 MB at 24 qubits, and runs of consecutive CNOTs add a composed permutation each (`lib/nx_quantum/adapters/simulators/state_vector/compiled_plan.ex`). By code reading (not measured), a 24-qubit brickwork family keeps about 25 such tensors resident, roughly 3.4 GB. The evolved-state cache has a byte cap (`lib/nx_quantum/adapters/simulators/state_vector/evolved_state_cache.ex`); this cache does not | Owner: user. Status: byte cap landed on main (#32, 2026-11-26); miss-path benchmark delta measured in CI (median +2.2%; snapshot removed 2026-12-05, reproduce with `bench/kg17_cache_miss_bench.exs`); eviction path unmeasured. Eviction benchmark parked (owner, 2026-12-04): not tracked; revisit only if H2.4 R8 needs it |
 | KG-18 | In batch estimation, the first observable picks the evolution path: `Deterministic.run/3` sets `measurement: hd(observable_specs)` (`lib/nx_quantum/estimator/batch/strategies/deterministic.ex`), and `RealPauliZ` applies only to `:pauli_z` (`lib/nx_quantum/adapters/simulators/state_vector/evolution_strategy/real_pauli_z.ex`). A batch of real gates that starts with X or Y therefore takes the complex path | unassigned (owner decision) |
 | KG-19 | There is no public multi-qubit Pauli observable. Observables are `:pauli_x \| :pauli_y \| :pauli_z` on a single `wire` (`lib/nx_quantum/observables.ex`, `lib/nx_quantum/estimator/observable_specs.ex`). ⟨Z_a Z_b⟩ is reachable only through the circuit identity: apply CNOT(a,b), then measure Z_b | H2.6 deliverable 2 |
@@ -353,7 +353,7 @@ Every milestone below that starts from a paper records the research-intake check
 
 ### H2.4 - State-Vector Engine v2
 
-- Status: in progress (experimental f64 slice and metadata landed; f32 compiled-evolution slice in review)
+- Status: in progress (experimental f64 slice, metadata, f32 compiled evolution and selective host local-block fusion implemented; milestone closeout pending)
 - Intent: performance, api change (additive, experimental `precision` option)
 - Depends on: H1.6
 - Target release: 0.13.0
@@ -373,7 +373,7 @@ Goal:
 
 Implementation deliverables:
 
-1. A fusion pass over the compiled plan: greedy fusion into dense k-qubit blocks (k configurable, default 4), with diagonal runs fused separately. It reuses the `CompiledPlan` and `KeyEncoder` cache keys (*tentative*: `lib/nx_quantum/adapters/simulators/state_vector/fusion.ex`).
+1. A fusion pass over the compiled plan: greedy fusion into dense k-qubit blocks (internal k configurable 2–4, default 4), with diagonal runs fused separately (`lib/nx_quantum/adapters/simulators/state_vector/fusion.ex`). Initial host EXLA f32 selection is deliberately limited to circuits of at least 16 qubits and greedy blocks of 64–96 operations (diagonal runs require 80–96 at 16–17 qubits); otherwise gate-local direct execution remains. It uses the compiled executable topology/template key introduced in #58, preserving the old key for wholly unfused circuits, rather than adding parameter-valued entries to the legacy portable plan cache. Dynamic coefficients are not retained in the executable key. Evidence: `test/nx_quantum/fusion_test.exs`, `test/nx_quantum/fusion_selection_test.exs`, `test/nx_quantum/fusion_compiled_integration_test.exs`, and `bench/h24_fusion_integrated.exs`.
 2. One `defn` program per compiled plan, compiled with the runtime profile's compiler, with the state created on that profile's backend (closes KG-16).
 3. A leading batch axis (`Nx.vectorize`) for parameter sweeps and kernel rows, used by the Estimator batch strategies and later by H2.5 trajectories.
 4. `precision: :f32 | :f64` (experimental tier in `docs/api-stability.md`): `complex64` and `{:f, 32}` by default, `complex128` and `{:f, 64}` on request.
@@ -383,7 +383,7 @@ Implementation deliverables:
 Review gate:
 
 1. On the default path (BinaryBackend, `:f32`), all existing suites pass unchanged. Numerics digests are byte-identical, or every moved bit is explained under the H1.6 rule. Envelope snapshots are unchanged.
-2. A property test shows fused and unfused evolution agree within 1e-6 (`:f32`) and 1e-12 (`:f64`) on random circuits up to 10 qubits, over 3 fixed seed sets (*tentative*: `test/property/fusion_equivalence_property_test.exs`).
+2. A property test shows fused and unfused evolution agree within 1e-6 (`:f32`) and 1e-12 (`:f64`) on random circuits up to 10 qubits, over 3 fixed seed sets (`test/nx_quantum/fusion_test.exs`: independent full dense oracle through six qubits; separate complex128 gate-wise reference through ten).
 3. The fused adjoint matches parameter-shift gradients within 1e-10 in `:f64` mode on the gradient fixtures.
 
 ### H2.8 - OpenQASM 3 Interop (Subset)
