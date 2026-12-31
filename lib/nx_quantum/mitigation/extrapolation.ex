@@ -188,6 +188,11 @@ defmodule NxQuantum.Mitigation.Extrapolation do
     else
       _ -> :infinity
     end
+  catch
+    # Nx's normalized inverse solve may signal rank loss by this specific
+    # ArgumentError instead of returning a NaN tensor (BinaryBackend and
+    # Torchx both exhibit it). Other exceptions are not fit refusals.
+    :error, %ArgumentError{message: "can't solve for singular matrix"} -> :infinity
   end
 
   defp finite_matrix?(matrix), do: matrix |> Nx.to_flat_list() |> Enum.all?(&is_number/1)

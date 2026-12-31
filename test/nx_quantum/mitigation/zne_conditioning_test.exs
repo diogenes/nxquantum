@@ -113,6 +113,18 @@ defmodule NxQuantum.Mitigation.ZneConditioningTest do
              pass([1.0, 1.00000001, 1.00000002], 2)
   end
 
+  test "a backend singular-solve exception is a typed fit refusal" do
+    # BinaryBackend on Nx 1.1 reaches a zero pivot in the normalized
+    # inverse solve; Torchx also signaled the same singular error in
+    # the native study. Both are fit refusals.
+    scales = [2.0, 2.00000001, 2.00000002]
+
+    assert {:error, %{reason: :ill_conditioned, degree: 2, scales: ^scales, condition_number: condition}} =
+             pass(scales, 2)
+
+    assert condition == :infinity or (is_number(condition) and condition > 1.0e8)
+  end
+
   test "finite scales that overflow Gram or Vandermonde return typed error" do
     for {scales, degree} <- [
           {[1.0e155, 2.0e155], 1},

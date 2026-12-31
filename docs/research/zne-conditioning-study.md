@@ -108,8 +108,11 @@ Finite scales with overflowed Vandermonde/Gram arithmetic or a
 nonfinite/singular inverse now report typed invalid mitigation input
 with reason `:ill_conditioned` and condition diagnostic `:infinity`
 for unrepresentable conditions (finite over-limit estimates retain their
-numeric diagnostic). Distinct-but-numerically singular Gram, huge finite
-scales and nonnumber Nx atoms have regression tests; unrepresentable
+numeric diagnostic). Nx backends can either return a nonfinite inverse or
+raise the specific singular-solve ArgumentError; both are normalized as
+fit refusals, not unrelated backend exceptions. Distinct-but-numerically
+singular Gram, huge finite scales and nonnumber Nx atoms have regression
+tests; unrepresentable
 integer scales are `:invalid_scales`. Existing duplicate/degree and
 nonnumber value/standard-error classifications are unchanged. This is
 not universal overflow safety for arbitrary result-data magnitudes:
