@@ -47,6 +47,11 @@ jobs:
           MIX_ENV: test
         run: mix ci
 
+      - name: Release evidence
+        env:
+          MIX_ENV: test
+        run: mix test.release_evidence
+
       - name: Provider smoke lane
         env:
           MIX_ENV: test

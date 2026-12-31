@@ -93,6 +93,19 @@ jobs:
       - name: Test
         run: mix test
 
+      - name: Test Nx 1.0 compatibility floor in isolation
+        run: |
+          mkdir -p "$RUNNER_TEMP/nxq-nx10"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/nxq-nx10"
+          cd "$RUNNER_TEMP/nxq-nx10"
+          grep -F '{:nx, "~> 1.0"}' mix.exs
+          sed -i 's/{:nx, "~> 1.0"}/{:nx, "== 1.0.0"}/' mix.exs
+          mix deps.update nx
+          mix deps.get
+          mix compile --warnings-as-errors
+          mix run -e 'unless to_string(Application.spec(:nx, :vsn)) == "1.0.0", do: raise("Nx floor was not resolved")'
+          mix test
+
   exla-smoke:
     name: exla-smoke
     runs-on: ubuntu-latest

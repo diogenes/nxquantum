@@ -199,9 +199,15 @@ defmodule NxQuantum.DomainCoverageWave2Test do
     observable_specs = [%{observable: :pauli_z, wire: 0}]
     assert {:ok, _} = Batch.run(circuit, observable_specs, shots: 16, seed: 1)
 
-    assert {:ok, empty_result} = Deterministic.run(circuit, [], runtime_profile: :cpu_portable)
-    assert Nx.shape(empty_result.values) == {0}
-    assert Nx.type(empty_result.values) == {:f, 32}
+    if Version.match?(to_string(Application.spec(:nx, :vsn)), "~> 1.0.0") do
+      assert_raise RuntimeError, ~r/cannot build empty tensor/, fn ->
+        Deterministic.run(circuit, [], runtime_profile: :cpu_portable)
+      end
+    else
+      assert {:ok, empty_result} = Deterministic.run(circuit, [], runtime_profile: :cpu_portable)
+      assert Nx.shape(empty_result.values) == {0}
+      assert Nx.type(empty_result.values) == {:f, 32}
+    end
 
     assert {:ok, _} = ScalarFallback.run(circuit, observable_specs, shots: 16, seed: 2)
     assert {:error, %{code: :unsupported_observable}} = ScalarFallback.run(circuit, [%{observable: :bad, wire: 0}], [])
