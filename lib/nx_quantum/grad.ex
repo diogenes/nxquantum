@@ -2,10 +2,22 @@ defmodule NxQuantum.Grad do
   @moduledoc """
   Gradient orchestration facade for quantum objective functions.
 
-  Planned modes:
+  Modes:
   - `:backprop` (default)
   - `:parameter_shift`
   - `:adjoint`
+
+  Experimental adjoint precision: pass `precision: :f64` to evolve and
+  differentiate in complex128, or `precision: :f32` for complex64. When the
+  option is omitted, f64 input or rotation tensors retain double-precision
+  promotion; otherwise evolution uses complex64. For a matching f64
+  objective value, the objective function must also opt into f64 and use
+  double-precision inputs.
+
+  The adjoint circuit builder must expose one independent rotation per
+  flattened parameter, in gate order. Shared parameters and transformed
+  parameters are not inferred. The gradient has the input shape and f64
+  dtype, independent of the objective value's dtype.
   """
 
   alias NxQuantum.Grad.Adjoint

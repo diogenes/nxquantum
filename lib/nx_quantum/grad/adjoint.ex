@@ -27,58 +27,83 @@ defmodule NxQuantum.Grad.Adjoint do
 
     ensure_measurement!(circuit)
     ensure_supported_operations!(circuit.operations)
+    precision = precision!(opts, params, circuit.operations)
 
-    adjoint_value_and_grad(fun, params, circuit)
+    adjoint_value_and_grad(fun, params, circuit, precision)
   end
 
-  defp adjoint_value_and_grad(fun, params, %Circuit{} = circuit) do
+  defp adjoint_value_and_grad(fun, params, %Circuit{} = circuit, precision) do
     value = fun.(params)
     qubits = circuit.qubits
     ops = circuit.operations
-
-    flat_params = Nx.to_flat_list(params)
-    param_count = length(flat_params)
+    param_count = Nx.size(params)
     op_to_param = op_to_param_index_map(ops, param_count)
+    type = real_type(precision)
 
-    forward_states =
-      ops
-      |> Enum.reduce([initial_state(qubits)], fn op, [state | _] = acc ->
-        next_state = Nx.dot(full_gate_matrix(op, qubits), state)
-        [next_state | acc]
+    # Only the current forward state is retained. During the reverse sweep its
+    # predecessor is recovered with the inverse unitary, not a stored history.
+    psi =
+      Enum.reduce(ops, initial_state(qubits, type), fn op, state ->
+        apply_step(state, gate_step(op, qubits, type))
       end)
-      |> Enum.reverse()
 
-    final_state = List.last(forward_states)
-    observable = observable_matrix(circuit, qubits)
-    initial_lambda = Nx.dot(observable, final_state)
-    grads = List.duplicate(0.0, param_count)
+    lambda = apply_step(psi, observable_step(circuit, qubits, type))
 
-    {grad_values, _lambda} =
+    {grad_values, _psi, _lambda} =
       ops
       |> Enum.with_index()
       |> Enum.reverse()
-      |> Enum.reduce({grads, initial_lambda}, fn {op, op_index}, {acc_grads, lambda_next} ->
-        psi_prev = Enum.at(forward_states, op_index)
-
+      |> Enum.reduce({%{}, psi, lambda}, fn {op, op_index}, {acc_grads, psi_j, lambda_j} ->
         updated_grads =
           case Map.fetch(op_to_param, op_index) do
             {:ok, param_index} ->
-              dpsi = Nx.dot(d_gate_matrix(op, qubits), psi_prev)
-              scalar = Nx.sum(Nx.multiply(Nx.conjugate(lambda_next), dpsi))
-              contribution = 2.0 * Nx.to_number(Nx.real(scalar))
-              List.update_at(acc_grads, param_index, &(&1 + contribution))
+              contribution = gradient_contribution(op, psi_j, lambda_j, qubits, type)
+              Map.update(acc_grads, param_index, contribution, &(&1 + contribution))
 
             :error ->
               acc_grads
           end
 
-        u_dag = Nx.conjugate(Nx.transpose(full_gate_matrix(op, qubits)))
-        lambda_prev = Nx.dot(u_dag, lambda_next)
-        {updated_grads, lambda_prev}
+        inverse = op |> gate_step(qubits, type) |> inverse_step()
+        {updated_grads, apply_step(psi_j, inverse), apply_step(lambda_j, inverse)}
       end)
 
-    {value, to_tensor(grad_values, Nx.shape(params))}
+    grads = Enum.map(0..(param_count - 1)//1, &Map.get(grad_values, &1, 0.0))
+
+    {value, to_tensor(grads, Nx.shape(params))}
   end
+
+  # For RX/RY/RZ, dU/dθ = (-i/2) P U. With ψ_j = U ψ_{j-1}, the
+  # gradient is Im <λ_j|P|ψ_j>. Compute it before inverting either state.
+  defp gradient_contribution(%GateOperation{name: name, wires: [wire]}, psi, lambda, qubits, type) do
+    generator = generator(name)
+
+    projected = apply_step(psi, single_step(generator, wire, qubits, type))
+
+    lambda
+    |> Nx.conjugate()
+    |> Nx.multiply(projected)
+    |> Nx.sum()
+    |> Nx.imag()
+    |> Nx.to_number()
+  end
+
+  defp precision!(opts, params, ops) do
+    case Keyword.fetch(opts, :precision) do
+      {:ok, :f32} -> :f32
+      {:ok, :f64} -> :f64
+      {:ok, unsupported} -> raise Error.new(:unsupported_precision, %{precision: unsupported})
+      :error -> inferred_precision(params, ops)
+    end
+  end
+
+  # Preserve implicit promotion when a caller already supplied f64 tensors.
+  defp inferred_precision(params, ops) do
+    if Nx.type(params) == {:f, 64} or Enum.any?(ops, &f64_rotation?/1), do: :f64, else: :f32
+  end
+
+  defp f64_rotation?(%GateOperation{params: %{theta: %Nx.Tensor{} = theta}}), do: Nx.type(theta) == {:f, 64}
+  defp f64_rotation?(_op), do: false
 
   defp op_to_param_index_map(ops, param_count) do
     param_op_positions =
@@ -113,185 +138,101 @@ defmodule NxQuantum.Grad.Adjoint do
     end)
   end
 
-  defp observable_matrix(%Circuit{measurement: %{observable: :pauli_z, wire: wire}}, qubits),
-    do: full_single_wire_matrix(pauli_z(), wire, qubits)
+  defp observable_step(%Circuit{measurement: %{observable: :pauli_x, wire: wire}}, qubits, type),
+    do: single_step(:x, wire, qubits, type)
 
-  defp observable_matrix(%Circuit{measurement: %{observable: :pauli_x, wire: wire}}, qubits),
-    do: full_single_wire_matrix(pauli_x(), wire, qubits)
+  defp observable_step(%Circuit{measurement: %{observable: :pauli_y, wire: wire}}, qubits, type),
+    do: single_step(:y, wire, qubits, type)
 
-  defp observable_matrix(%Circuit{measurement: %{observable: :pauli_y, wire: wire}}, qubits),
-    do: full_single_wire_matrix(pauli_y(), wire, qubits)
+  defp observable_step(%Circuit{measurement: %{observable: :pauli_z, wire: wire}}, qubits, type),
+    do: single_step(:z, wire, qubits, type)
 
-  defp observable_matrix(%Circuit{measurement: %{observable: observable}}, _qubits) do
+  defp observable_step(%Circuit{measurement: %{observable: observable}}, _qubits, _type) do
     raise Error.new(:unsupported_observable, %{observable: observable, mode: :adjoint})
   end
 
-  defp full_gate_matrix(%GateOperation{name: :h, wires: [wire]}, qubits),
-    do: full_single_wire_matrix(hadamard(), wire, qubits)
-
-  defp full_gate_matrix(%GateOperation{name: :x, wires: [wire]}, qubits),
-    do: full_single_wire_matrix(pauli_x(), wire, qubits)
-
-  defp full_gate_matrix(%GateOperation{name: :y, wires: [wire]}, qubits),
-    do: full_single_wire_matrix(pauli_y(), wire, qubits)
-
-  defp full_gate_matrix(%GateOperation{name: :z, wires: [wire]}, qubits),
-    do: full_single_wire_matrix(pauli_z(), wire, qubits)
-
-  defp full_gate_matrix(%GateOperation{name: :rx, wires: [wire], params: params}, qubits),
-    do: full_single_wire_matrix(rx_matrix(Map.fetch!(params, :theta)), wire, qubits)
-
-  defp full_gate_matrix(%GateOperation{name: :ry, wires: [wire], params: params}, qubits),
-    do: full_single_wire_matrix(ry_matrix(Map.fetch!(params, :theta)), wire, qubits)
-
-  defp full_gate_matrix(%GateOperation{name: :rz, wires: [wire], params: params}, qubits),
-    do: full_single_wire_matrix(rz_matrix(Map.fetch!(params, :theta)), wire, qubits)
-
-  defp full_gate_matrix(%GateOperation{name: :cnot, wires: [control, target]}, qubits),
-    do: cnot_matrix(control, target, qubits)
-
-  defp d_gate_matrix(%GateOperation{name: :rx, wires: [wire], params: params}, qubits),
-    do: full_single_wire_matrix(dr_x_matrix(Map.fetch!(params, :theta)), wire, qubits)
-
-  defp d_gate_matrix(%GateOperation{name: :ry, wires: [wire], params: params}, qubits),
-    do: full_single_wire_matrix(dr_y_matrix(Map.fetch!(params, :theta)), wire, qubits)
-
-  defp d_gate_matrix(%GateOperation{name: :rz, wires: [wire], params: params}, qubits),
-    do: full_single_wire_matrix(dr_z_matrix(Map.fetch!(params, :theta)), wire, qubits)
-
-  defp initial_state(qubits) do
-    size = trunc(:math.pow(2, qubits))
-    Nx.tensor([1.0 | List.duplicate(0.0, size - 1)], type: {:c, 64})
+  defp gate_step(%GateOperation{name: :cnot, wires: [control, target]}, qubits, _type) do
+    indices = Nx.iota({1 <<< qubits}, type: {:s, 64})
+    control_set = Nx.not_equal(Nx.bitwise_and(indices, 1 <<< control), 0)
+    flipped = Nx.bitwise_xor(indices, 1 <<< target)
+    {:permutation, Nx.select(control_set, flipped, indices)}
   end
 
-  defp full_single_wire_matrix(single_gate, wire, qubits) do
-    Enum.reduce((qubits - 1)..0//-1, nil, fn q, acc ->
-      next = if q == wire, do: single_gate, else: i2()
-      if acc == nil, do: next, else: kron_2d(acc, next)
-    end)
+  defp gate_step(%GateOperation{name: name, wires: [wire], params: params}, qubits, type)
+       when name in @parameterized_gates do
+    matrix = rotation(name, Map.fetch!(params, :theta), type)
+    {:single, pair_shape(wire, qubits), matrix}
   end
 
-  defp cnot_matrix(control, target, qubits) do
-    size = trunc(:math.pow(2, qubits))
+  defp gate_step(%GateOperation{name: name, wires: [wire]}, qubits, type), do: single_step(name, wire, qubits, type)
 
-    rows =
-      for row <- 0..(size - 1) do
-        for col <- 0..(size - 1) do
-          mapped_col = map_cnot_column(col, control, target)
-          matrix_value(row, mapped_col)
-        end
-      end
+  defp single_step(name, wire, qubits, type), do: {:single, pair_shape(wire, qubits), local_matrix(name, type)}
 
-    Nx.tensor(rows, type: {:c, 64})
+  defp inverse_step({:permutation, _indices} = step), do: step
+
+  defp inverse_step({:single, shape, matrix}), do: {:single, shape, Nx.conjugate(Nx.transpose(matrix))}
+
+  defp apply_step(state, {:permutation, indices}), do: Nx.take(state, indices)
+
+  # The middle axis is the target bit: wire 0 is the least significant bit.
+  # Contract just that axis against a 2x2 matrix, never an embedded 2^n x 2^n.
+  defp apply_step(state, {:single, shape, matrix}) do
+    state
+    |> Nx.reshape(shape)
+    |> then(&Nx.dot(matrix, [1], &1, [1]))
+    |> Nx.transpose(axes: [1, 0, 2])
+    |> Nx.reshape(Nx.shape(state))
   end
 
-  defp hadamard do
+  defp pair_shape(wire, qubits), do: {1 <<< (qubits - wire - 1), 2, 1 <<< wire}
+
+  defp initial_state(qubits, type) do
+    {1 <<< qubits}
+    |> Nx.iota(type: {:s, 64})
+    |> Nx.equal(0)
+    |> Nx.as_type(complex_type(type))
+  end
+
+  defp local_matrix(:h, type) do
     norm = 1.0 / :math.sqrt(2.0)
-    Nx.tensor([[norm, norm], [norm, -norm]], type: {:c, 64})
+    Nx.tensor([[norm, norm], [norm, -norm]], type: complex_type(type))
   end
 
-  defp pauli_x, do: Nx.tensor([[0.0, 1.0], [1.0, 0.0]], type: {:c, 64})
-  defp pauli_z, do: Nx.tensor([[1.0, 0.0], [0.0, -1.0]], type: {:c, 64})
+  defp local_matrix(:x, type), do: Nx.tensor([[0.0, 1.0], [1.0, 0.0]], type: complex_type(type))
+  defp local_matrix(:z, type), do: Nx.tensor([[1.0, 0.0], [0.0, -1.0]], type: complex_type(type))
 
-  defp pauli_y do
+  defp local_matrix(:y, type) do
     Nx.complex(
-      Nx.tensor([[0.0, 0.0], [0.0, 0.0]]),
-      Nx.tensor([[0.0, -1.0], [1.0, 0.0]])
+      Nx.tensor([[0.0, 0.0], [0.0, 0.0]], type: type),
+      Nx.tensor([[0.0, -1.0], [1.0, 0.0]], type: type)
     )
   end
 
-  defp rx_matrix(theta) do
-    t = scalar_tensor(theta)
-    half = Nx.divide(t, 2.0)
+  defp rotation(name, theta, type) do
+    half = Nx.divide(scalar_tensor(theta, type), Nx.tensor(2.0, type: type))
     c = Nx.cos(half)
     s = Nx.sin(half)
-    diag = Nx.complex(c, Nx.tensor(0.0))
-    off = Nx.complex(Nx.tensor(0.0), Nx.negate(s))
-    Nx.stack([Nx.stack([diag, off]), Nx.stack([off, diag])])
-  end
+    zero = Nx.tensor(0.0, type: type)
 
-  defp ry_matrix(theta) do
-    t = scalar_tensor(theta)
-    half = Nx.divide(t, 2.0)
-    c = Nx.cos(half)
-    s = Nx.sin(half)
+    generator = generator(name)
 
-    Nx.complex(
-      Nx.stack([Nx.stack([c, Nx.negate(s)]), Nx.stack([s, c])]),
-      Nx.tensor(0.0)
+    # U = cos(θ/2) I - i sin(θ/2) P.
+    Nx.add(
+      Nx.multiply(c, Nx.eye(2, type: complex_type(type))),
+      Nx.multiply(Nx.complex(zero, Nx.negate(s)), local_matrix(generator, type))
     )
   end
 
-  defp rz_matrix(theta) do
-    t = scalar_tensor(theta)
-    half = Nx.divide(t, 2.0)
-    c = Nx.cos(half)
-    s = Nx.sin(half)
-    p0 = Nx.complex(c, Nx.negate(s))
-    p1 = Nx.complex(c, s)
-    zero = Nx.complex(Nx.tensor(0.0), Nx.tensor(0.0))
-    Nx.stack([Nx.stack([p0, zero]), Nx.stack([zero, p1])])
-  end
+  defp generator(:rx), do: :x
+  defp generator(:ry), do: :y
+  defp generator(:rz), do: :z
 
-  defp dr_x_matrix(theta) do
-    t = scalar_tensor(theta)
-    half = Nx.divide(t, 2.0)
-    ds = Nx.multiply(-0.5, Nx.sin(half))
-    dc = Nx.multiply(-0.5, Nx.cos(half))
-    diag = Nx.complex(ds, Nx.tensor(0.0))
-    off = Nx.complex(Nx.tensor(0.0), dc)
-    Nx.stack([Nx.stack([diag, off]), Nx.stack([off, diag])])
-  end
+  defp scalar_tensor(%Nx.Tensor{} = theta, type), do: Nx.as_type(theta, type)
+  defp scalar_tensor(theta, type) when is_number(theta), do: Nx.tensor(theta, type: type)
 
-  defp dr_y_matrix(theta) do
-    t = scalar_tensor(theta)
-    half = Nx.divide(t, 2.0)
-    ds = Nx.multiply(-0.5, Nx.sin(half))
-    dc = Nx.multiply(0.5, Nx.cos(half))
-    zero = Nx.tensor(0.0)
-
-    Nx.complex(
-      Nx.stack([
-        Nx.stack([ds, Nx.negate(dc)]),
-        Nx.stack([dc, ds])
-      ]),
-      zero
-    )
-  end
-
-  defp dr_z_matrix(theta) do
-    t = scalar_tensor(theta)
-    half = Nx.divide(t, 2.0)
-    ds = Nx.multiply(-0.5, Nx.sin(half))
-    dc = Nx.multiply(0.5, Nx.cos(half))
-
-    p0 = Nx.complex(ds, Nx.negate(dc))
-    p1 = Nx.complex(ds, dc)
-    zero = Nx.complex(Nx.tensor(0.0), Nx.tensor(0.0))
-    Nx.stack([Nx.stack([p0, zero]), Nx.stack([zero, p1])])
-  end
-
-  defp scalar_tensor(%Nx.Tensor{} = theta), do: theta
-  defp scalar_tensor(theta) when is_number(theta), do: Nx.tensor(theta)
-
-  defp i2, do: Nx.tensor([[1.0, 0.0], [0.0, 1.0]], type: {:c, 64})
-
-  defp map_cnot_column(col, control, target) do
-    if (col >>> control &&& 1) == 1, do: bxor(col, 1 <<< target), else: col
-  end
-
-  defp matrix_value(row, mapped_col), do: if(row == mapped_col, do: 1.0, else: 0.0)
-
-  defp kron_2d(a, b) do
-    {ar, ac} = Nx.shape(a)
-    {br, bc} = Nx.shape(b)
-
-    a
-    |> Nx.reshape({ar, ac, 1, 1})
-    |> Nx.multiply(Nx.reshape(b, {1, 1, br, bc}))
-    |> Nx.transpose(axes: [0, 2, 1, 3])
-    |> Nx.reshape({ar * br, ac * bc})
-  end
+  defp real_type(:f32), do: {:f, 32}
+  defp real_type(:f64), do: {:f, 64}
+  defp complex_type({:f, bits}), do: {:c, 2 * bits}
 
   defp to_tensor(values, shape) do
     values
