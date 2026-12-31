@@ -509,7 +509,7 @@ Review gate:
 
 Open risks:
 
-- R1, least-squares conditioning. `zne_poly_ls` refuses a fit whose Gram matrix V'V has a 1-norm condition number above 1e16 (about 1e8 on the Vandermonde matrix; typed `:ill_conditioned` error; threshold tentative). The guard stops silent loss of digits, but the threshold is not yet measured. Exit: a condition-number versus error curve, measured in double precision on the scales the pass accepts, sets the threshold and a regression tolerance, and both run in CI. Owner: user. Acceptance owner: quantum physics/math.
+- R1, least-squares conditioning. `zne_poly_ls` refuses a fit whose Gram matrix V'V has a 1-norm condition number above 1e8 (about 1e4 on the Vandermonde matrix), with a typed `:ill_conditioned` error. PR #44 set the threshold from float64 measurements against an exact reference and added regression points at tolerance 1e-8. The full condition-number versus error curve across accepted scales remains uncommitted and is not run in CI. Exit: measure and record that curve, validate the threshold and tolerance across the accepted scales, and run the evidence in CI. Tracked by #39. Owner: user. Acceptance owner: quantum physics/math.
 
 ### H2.6 - Pauli-Propagation Estimator
 

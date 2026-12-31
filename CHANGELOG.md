@@ -6,6 +6,8 @@ Planned as 0.12.0. Not yet on Hex; 0.11.0 is the latest release.
 
 ### Toolchain
 
+- The release dry-run fetches test and development dependencies for their respective gates and runs release-evidence tests on a clean cache.
+
 - CI, release, and the mise pin move to the latest patch releases: Elixir 1.20.5 / OTP 29.1.3 (from 1.20.4 / 29.1.2). The supported floor stays Elixir 1.19.1 / OTP 28.1. The Nx 1.x dependency compatibility floor is unchanged.
 
 ### Dependencies
