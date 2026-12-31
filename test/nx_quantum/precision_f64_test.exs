@@ -96,7 +96,7 @@ defmodule NxQuantum.PrecisionF64Test do
       circuit = [qubits: 1] |> Circuit.new() |> add(:h, [0])
 
       assert_raise ArgumentError, ~r/supports the Pauli observables/, fn ->
-        Float64Path.expectation(circuit, :hamiltonian, 0)
+        apply(Float64Path, :expectation, [circuit, :hamiltonian, 0])
       end
     end
   end

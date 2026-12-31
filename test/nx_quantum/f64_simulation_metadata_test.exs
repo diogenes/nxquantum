@@ -7,21 +7,23 @@ defmodule NxQuantum.F64SimulationMetadataTest do
   alias NxQuantum.GateOperation
 
   test "f64 reports the complex path actually executed for real-compatible gates" do
-    circuit = circuit()
-    measured = %{circuit | measurement: %{observable: :pauli_z, wire: 0}}
+    Nx.with_default_backend(Nx.BinaryBackend, fn ->
+      circuit = circuit()
+      measured = %{circuit | measurement: %{observable: :pauli_z, wire: 0}}
 
-    {value, facts} = StateVector.expectation_with_simulation(measured, precision: :f64)
+      {value, facts} = StateVector.expectation_with_simulation(measured, precision: :f64)
 
-    assert Nx.type(value) == {:f, 64}
-    assert_in_delta Nx.to_number(value), :math.cos(0.3), 1.0e-12
-    assert facts.evolution_path == :complex
-    assert facts.state_backend == :portable
-    assert facts.cache_status == :bypass
+      assert Nx.type(value) == {:f, 64}
+      assert_in_delta Nx.to_number(value), :math.cos(0.3), 1.0e-12
+      assert facts.evolution_path == :complex
+      assert facts.state_backend == :portable
+      assert facts.cache_status == :bypass
 
-    assert {:ok, result} =
-             Estimator.run(circuit, observables: [:pauli_z], wire: 0, precision: :f64, noise: [depolarizing: 0.1])
+      assert {:ok, result} =
+               Estimator.run(circuit, observables: [:pauli_z], wire: 0, precision: :f64, noise: [depolarizing: 0.1])
 
-    assert result.metadata.simulation.evolution_path == :complex
+      assert result.metadata.simulation.evolution_path == :complex
+    end)
   end
 
   test "f64 reports the actual portable backend despite a compiled profile request" do
