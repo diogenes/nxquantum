@@ -108,3 +108,28 @@ A consumer using EXLA 1.0.0 may resolve its `fine ~> 0.1` requirement to Fine 0.
 ## Experimental precision option (H2.4)
 
 Experimental: the built-in state-vector adapter accepts `precision: :f32 | :f64` (default `:f32`) with `Circuit.expectation/2`, scalar `Estimator.expectation/2` and deterministic `Estimator.run/2`. `:f64` uses a self-contained complex128 path for `h`, `x`, `y`, `z`, `rx`, `ry`, `rz`, `cnot` and Pauli observables; a nonempty observable batch reuses one evolved state and returns an ordered float64 tensor. It bypasses the evolved-state cache. As elsewhere in adapter options, a nested `backend_opts[:precision]` takes precedence over the top-level precision. Deterministic results are float64 only when effective precision is `:f64` and the simulator actually returns float64; a custom adapter returning float32 is not widened and claimed as float64. Nonempty f64 state-vector runs reject non-nil shots with `ArgumentError`. The experimental complex128 path follows the process-local Nx default backend, rather than applying the selected runtime execution profile. Float64 results are not promised for stochastic/noise fallback, parameter-sweep batching or Sampler paths. Default f32 behavior is unchanged.
+
+## Experimental adjoint precision (H2.4 deliverable 5)
+
+`Grad.value_and_grad/3`, with `mode: :adjoint`, accepts `precision: :f32 | :f64`.
+The gate-local adjoint reconstructs the forward state by inverse unitary
+evolution while propagating the cotangent; it does not store every forward
+state or construct full-system gate matrices. The working state count is
+independent of circuit depth, with constant-size gate-local operations and
+state-sized tensor temporaries. O(L + parameter_count) circuit/gradient
+metadata is retained, where L is the number of gates.
+
+With no precision option, f64 input or rotation tensors select complex128;
+otherwise evolution uses complex64. An explicit option overrides that
+inference. Select `:f64` and construct parameters as f64 tensors for
+double-precision accuracy; the supplied objective function separately
+controls the returned value and should also use f64 for comparisons. The
+returned gradient remains f64 and has the same shape as the input
+parameters.
+
+Adjoint mode requires a circuit builder with one independent rotation
+(`rx`, `ry`, or `rz`) per flattened parameter in gate order. The existing
+rotation-count mismatch check does not infer shared parameters or arbitrary
+transformations: callers must respect this mapping. The supported fixed
+gates (H, X, Y, Z, CNOT) and Pauli observables are unchanged. Unsupported
+precision raises `NxQuantum.Grad.Error` with code `:unsupported_precision`.
