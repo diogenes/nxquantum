@@ -133,20 +133,22 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
   # Returns the state and what happened to it in this call. A cache hit reuses a state that an
   # earlier call evolved, so no evolution path is reported for it.
   defp evolve_with_cache(%Circuit{} = circuit, opts) do
+    mode = compiled_client(opts)
+
     if cache_evolved_state?(circuit, opts) do
-      cache_key = evolved_state_cache_key(circuit, opts)
+      cache_key = evolved_state_cache_key(circuit, opts, mode)
 
       {state, cache_status} =
-        EvolvedStateCache.fetch_with_status(cache_key, fn -> evolve_state(circuit, opts) end, opts)
+        EvolvedStateCache.fetch_with_status(cache_key, fn -> evolve_state(circuit, opts, mode) end, opts)
 
-      path = if cache_status == :miss, do: evolution_path(circuit, opts)
+      path = if cache_status == :miss, do: evolution_path(circuit, mode)
       {state, %{cache_status: cache_status, evolution_path: path, state_backend: state_backend(state)}}
     else
-      state = evolve_state(circuit, opts)
+      state = evolve_state(circuit, opts, mode)
 
       run = %{
         cache_status: :bypass,
-        evolution_path: evolution_path(circuit, opts),
+        evolution_path: evolution_path(circuit, mode),
         state_backend: state_backend(state)
       }
 
@@ -154,8 +156,8 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
     end
   end
 
-  defp evolve_state(%Circuit{} = circuit, opts) do
-    case compiled_client(opts) do
+  defp evolve_state(%Circuit{} = circuit, opts, mode) do
+    case mode do
       {:ok, client} ->
         CompiledEvolution.evolve(circuit, compiler: exla_compiler_module(), client: client)
 
@@ -165,8 +167,8 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
     end
   end
 
-  defp evolution_path(circuit, opts) do
-    case compiled_client(opts) do
+  defp evolution_path(circuit, mode) do
+    case mode do
       {:ok, _client} -> :complex
       :portable -> EvolutionStrategy.path_for(circuit)
     end
@@ -191,11 +193,30 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
 
   defp exla_compiler_module, do: :"Elixir.EXLA"
 
-  defp exla_client_available?(:host), do: Detection.default_profile_available?(:cpu_compiled)
-
-  defp exla_client_available?(:cuda), do: Detection.default_profile_available?(:nvidia_gpu_compiled)
+  defp exla_client_available?(client) when client in [:host, :cuda] do
+    profile = if client == :host, do: :cpu_compiled, else: :nvidia_gpu_compiled
+    Detection.default_profile_available?(profile) and native_exla_client_available?(client)
+  end
 
   defp exla_client_available?(_), do: false
+
+  defp native_exla_client_available?(client) do
+    module = :"Elixir.EXLA.Client"
+    platforms = :erlang.apply(module, :get_supported_platforms, [])
+
+    case Map.fetch(platforms, client) do
+      {:ok, device} when is_integer(device) and device >= 0 ->
+        _ = :erlang.apply(module, :fetch!, [client])
+        true
+
+      _ ->
+        false
+    end
+  rescue
+    _ -> false
+  catch
+    :exit, _ -> false
+  end
 
   defp simulation_facts(run, path) do
     %{
@@ -219,7 +240,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
     Keyword.get(opts, :cache_evolved_state, true) and qubits <= 10
   end
 
-  defp evolved_state_cache_key(%Circuit{} = circuit, opts) do
+  defp evolved_state_cache_key(%Circuit{} = circuit, opts, mode) do
     profile_id =
       case Keyword.get(opts, :runtime_profile) do
         %{id: id} when is_atom(id) -> id
@@ -227,7 +248,12 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
         _ -> :cpu_portable
       end
 
-    {:evolved_state, profile_id, circuit.qubits, KeyEncoder.execution_plan_key(circuit.operations)}
+    key = {:evolved_state, profile_id, circuit.qubits, KeyEncoder.execution_plan_key(circuit.operations)}
+
+    case runtime_backend(opts) do
+      {backend, _backend_opts} -> if backend == exla_backend_module(), do: {key, mode}, else: key
+      _ -> key
+    end
   end
 
   defp maybe_apply_runtime_backend(%Nx.Tensor{} = state, opts) do
@@ -239,7 +265,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
         state
 
       {backend, backend_opts} = destination when is_list(backend_opts) ->
-        if backend == exla_backend_module() and not exla_client_available?(Keyword.get(backend_opts, :client)) do
+        if backend == exla_backend_module() do
           state
         else
           Nx.backend_transfer(state, destination)

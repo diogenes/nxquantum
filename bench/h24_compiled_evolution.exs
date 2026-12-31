@@ -8,6 +8,7 @@ defmodule NxQuantum.Bench.H24CompiledEvolution do
 
   def run do
     IO.puts("H2.4: CPU EXLA, same c64 circuit, results synchronized; evolved-state cache bypassed")
+    IO.puts("Each compiled first-call follows the previous-path setup; it is not a fresh-process cold measurement")
     Enum.each([{4, 5}, {8, 30}, {12, 30}], fn {qubits, pairs} -> measure(qubits, pairs) end)
   end
 
@@ -62,8 +63,8 @@ defmodule NxQuantum.Bench.H24CompiledEvolution do
     IO.inspect(%{
       qubits: qubits,
       gates: 2 * pairs + 1,
-      cold_previous_us: old_cold,
-      cold_compiled_us: new_cold,
+      first_previous_us: old_cold,
+      first_compiled_after_previous_setup_us: new_cold,
       warm_previous_median_us: median(old),
       warm_compiled_median_us: median(new),
       changed_parameters_median_us: median(varied),

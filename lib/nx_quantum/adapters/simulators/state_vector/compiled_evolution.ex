@@ -30,14 +30,18 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.CompiledEvolution do
     program.(zero, inputs)
   end
 
-  defp plan_operation(%GateOperation{name: :cnot, wires: [control, target]}, qubits) do
-    {:permutation, MatrixLibrary.cnot_permutation(control, target, qubits)}
+  defp plan_operation(%GateOperation{name: :cnot, wires: [control, target]}, _qubits) do
+    {:cnot, {Nx.tensor(1 <<< control, type: :s64), Nx.tensor(1 <<< target, type: :s64)}}
   end
 
   defp plan_operation(%GateOperation{name: name, wires: [wire]} = operation, qubits)
        when name in [:h, :x, :y, :z, :rx, :ry, :rz] do
-    {{:single, MatrixLibrary.single_qubit_layout_plan(wire, qubits)},
-     MatrixLibrary.single_qubit_gate_coefficients(operation)}
+    coefficients =
+      operation
+      |> MatrixLibrary.single_qubit_gate_coefficients()
+      |> Map.new(fn {key, value} -> {key, Nx.as_type(value, {:c, 64})} end)
+
+    {{:single, MatrixLibrary.single_qubit_layout_plan(wire, qubits)}, coefficients}
   end
 
   defp plan_operation(%GateOperation{name: name}, _qubits),
@@ -51,7 +55,10 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.CompiledEvolution do
 
   deftransformp apply_plan(state, plan, inputs) do
     Enum.reduce(Enum.zip(plan, Tuple.to_list(inputs)), state, fn
-      {:permutation, indices}, acc ->
+      {:cnot, {control_mask, target_mask}}, acc ->
+        indices = Nx.iota(Nx.shape(acc), type: :s64)
+        flipped = Nx.bitwise_xor(indices, target_mask)
+        indices = Nx.select(Nx.not_equal(Nx.bitwise_and(indices, control_mask), 0), flipped, indices)
         Nx.take(acc, indices)
 
       {{:single, layout}, %{g00: g00, g01: g01, g10: g10, g11: g11}}, acc ->
