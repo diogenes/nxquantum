@@ -103,7 +103,7 @@ No real-data quality claim is made.
 ## 9) Known Limits and Non-Goals
 
 1. Live hardware results are probabilistic, and live lanes are env-gated (`docs/provider-support-catalog.md`).
-2. Default simulation remains single precision (`docs/backend-support.md`, KG-10). Unreleased H2.4 on main adds an experimental deterministic float64 option for the supported state-vector subset; this is not a released or default capability, and shots/noise fallback and Sampler do not promise f64.
+2. Default expectation output remains single precision (`docs/backend-support.md`, KG-10). Unreleased H2.4 on main adds an experimental deterministic float64 option for the supported state-vector subset; this is not a released or default capability, and shots/noise fallback and Sampler do not promise f64.
 3. The `noise:` option is a scalar model, not a noise channel (KG-30).
 4. Previously `cpu_compiled` ran only the expectation step on EXLA (KG-16). Unreleased H2.4 on main compiles supported state evolution on an available selected EXLA client; native host CPU is verified, GPU correctness/performance are unmeasured. Default portable execution remains unchanged.
 5. `:tensor_network_fallback` is a routing label only; no tensor-network engine executes it (KG-1).

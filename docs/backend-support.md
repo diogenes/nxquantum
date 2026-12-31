@@ -49,9 +49,9 @@ dense simulation at 20 qubits or below.
 
 ## Numerical Precision
 
-The default state-vector simulator stays single precision (KG-10). This section documents the default precision floor. The experimental opt-in `precision: :f64` uses complex128 for supported deterministic scalar, observable-batch and parameter-sweep built-in state-vector estimation (see `docs/api-stability.md`). Shots, noise fallback and Sampler do not promise f64.
+The default state-vector expectation contract stays single precision (KG-10). This section documents the default precision floor. The experimental opt-in `precision: :f64` uses complex128 for supported deterministic scalar, observable-batch and parameter-sweep built-in state-vector estimation (see `docs/api-stability.md`). Shots, noise fallback and Sampler do not promise f64.
 
-- Gate matrices and the state are `complex64` (`lib/nx_quantum/adapters/simulators/state_vector/matrix_library.ex`, `lib/nx_quantum/adapters/simulators/state_vector/state.ex`).
+- Default complex-path gate matrices and state are `complex64` (`lib/nx_quantum/adapters/simulators/state_vector/matrix_library.ex`, `lib/nx_quantum/adapters/simulators/state_vector/state.ex`). The existing optimized real Pauli-Z path initializes real `{:f, 64}` amplitudes with the same default gate coefficients; this is not the experimental complex128 precision mode or a float64 expectation contract.
 - Default `NxQuantum.Circuit.expectation/2` and `NxQuantum.Estimator` expectation outputs are returned as `{:f, 32}`.
 
 Measured against a float64 dense reference, with fixed seeds. Reproduce with `MIX_ENV=test mix run bench/numerics_precision_floor.exs`. The table below is the last recorded run, on the default BinaryBackend; the committed run snapshots were removed, so regenerate the table with the script before relying on exact values:
