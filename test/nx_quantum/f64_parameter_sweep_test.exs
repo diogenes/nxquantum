@@ -20,7 +20,8 @@ defmodule NxQuantum.F64ParameterSweepTest do
     assert {:ok, sequential} = Estimator.batched_expectation(builder, batch, precision: :f64)
 
     for angle <- angles do
-      assert_receive {:built, ^angle}
+      assert_receive {:built, actual}
+      assert actual == angle
     end
 
     refute_received {:built, _}
@@ -112,6 +113,29 @@ defmodule NxQuantum.F64ParameterSweepTest do
 
     assert Nx.type(result) == {:f, 32}
     assert Nx.to_flat_list(result) == [0.25, 0.5]
+  end
+
+  test "stochastic f64-requested sweeps retain the previous scalar f32 aggregate" do
+    params = Nx.tensor([0.25, 0.5], type: :f64)
+
+    builder = fn theta ->
+      assert Nx.type(theta) == {:f, 32}
+      build(theta)
+    end
+
+    assert {:ok, values} = Estimator.batched_expectation(builder, params, precision: :f64, noise: [depolarizing: 0.1])
+    assert Nx.type(values) == {:f, 32}
+  end
+
+  test "f64 sweeps preserve the first typed error" do
+    params = Nx.tensor([0.25, 0.5], type: :f64)
+
+    invalid = fn theta ->
+      %{build(theta) | measurement: %{observable: :pauli_z, wire: 4}}
+    end
+
+    assert {:error, %{code: :measurement_wire_out_of_range}} =
+             Estimator.batched_expectation(invalid, params, precision: :f64)
   end
 
   defp build(theta), do: Gates.ry(Circuit.new(), 0, theta: theta)
