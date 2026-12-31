@@ -223,7 +223,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
     platforms = :erlang.apply(module, :get_supported_platforms, [])
 
     case Map.fetch(platforms, client) do
-      {:ok, device} when is_integer(device) and device >= 0 ->
+      {:ok, device_count} when is_integer(device_count) and device_count > 0 ->
         _ = :erlang.apply(module, :fetch!, [client])
         true
 

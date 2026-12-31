@@ -75,6 +75,7 @@ defmodule NxQuantum.CompiledEvolutionTest do
   end
 
   test "portable runtime keeps its real evolution path" do
+    Cache.reset()
     circuit = [qubits: 1] |> Circuit.new() |> add(:ry, [0], theta: 0.7)
     circuit = %{circuit | measurement: %{observable: :pauli_z, wire: 0}}
 
@@ -87,6 +88,11 @@ defmodule NxQuantum.CompiledEvolutionTest do
   end
 
   if Code.ensure_loaded?(EXLA) do
+    setup_all do
+      {:ok, _} = Application.ensure_all_started(:exla)
+      :ok
+    end
+
     test "compiled runtime evolves a real-eligible circuit on EXLA rather than reporting a portable real path" do
       circuit = [qubits: 2] |> Circuit.new() |> add(:h, [1]) |> add(:cnot, [1, 0])
       circuit = %{circuit | measurement: %{observable: :pauli_z, wire: 1}}
