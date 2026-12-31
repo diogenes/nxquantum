@@ -6,6 +6,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.CompiledEvolution do
 
   alias NxQuantum.Adapters.Simulators.StateVector.CompiledProgramCache
   alias NxQuantum.Adapters.Simulators.StateVector.Float64Path
+  alias NxQuantum.Adapters.Simulators.StateVector.Fusion
   alias NxQuantum.Adapters.Simulators.StateVector.MatrixLibrary
   alias NxQuantum.Circuit
   alias NxQuantum.GateOperation
@@ -16,10 +17,11 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.CompiledEvolution do
     type = if precision == :f64, do: {:c, 128}, else: {:c, 64}
     size = 1 <<< qubits
     {plan, inputs} = operations |> Enum.map(&plan_operation(&1, qubits, precision)) |> Enum.unzip()
+    plan = if precision == :f32, do: maybe_fuse(plan, operations, qubits, opts), else: plan
     inputs = List.to_tuple(inputs)
     zero = Nx.tensor(0)
     templates = Nx.to_template(inputs)
-    key = {plan, size, type, templates, opts}
+    key = {:evolution, type, plan, size, templates, opts}
 
     program =
       CompiledProgramCache.fetch(key, fn ->
@@ -64,6 +66,19 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.CompiledEvolution do
     if scalar?, do: hd(values), else: Nx.stack(values)
   end
 
+  # Only the measured host EXLA c64 profile is opted in. Ineligible circuits
+  # keep the original plan and executable key, including dynamic CNOT masks.
+  defp maybe_fuse(plan, operations, qubits, opts) do
+    if Keyword.get(opts, :compiler) == EXLA and Keyword.get(opts, :client) == :host do
+      case Fusion.selected_plan(operations, qubits) do
+        :unfused -> plan
+        {:fused, _blocks} = selected -> selected
+      end
+    else
+      plan
+    end
+  end
+
   defp plan_operation(%GateOperation{name: :cnot, wires: [control, target]}, _qubits, _precision) do
     {:cnot, {Nx.tensor(1 <<< control, type: :s64), Nx.tensor(1 <<< target, type: :s64)}}
   end
@@ -94,6 +109,9 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.CompiledEvolution do
     initial = {opts[:size]} |> Nx.iota() |> Nx.equal(zero) |> Nx.as_type(opts[:type])
     apply_plan(initial, opts[:plan], inputs)
   end
+
+  deftransformp apply_plan(state, {:fused, blocks}, inputs),
+    do: Fusion.apply_plan(state, blocks, inputs)
 
   deftransformp apply_plan(state, plan, inputs) do
     Enum.reduce(Enum.zip(plan, Tuple.to_list(inputs)), state, fn

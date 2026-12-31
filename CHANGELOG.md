@@ -18,7 +18,9 @@ Planned as 0.12.0. Not yet on Hex; 0.11.0 is the latest release.
 
 - Experimental deterministic scalar and observable-batch `precision: :f64` honor available selected EXLA runtime profiles: complex128 evolution and float64 Pauli reduction compile on the same client, with dynamic gate inputs and the shared count-bounded executable cache. Portable f64, default f32 and evolved-state cache bypass for f64 are unchanged. Small workloads can lose to portable execution; reproduce with `bench/h24_compiled_f64.exs`.
 
-- The existing compiled EXLA runtime profiles now evolve supported f32 state-vector circuits as one program on the selected client. The default portable profile is unchanged; experimental f64 retains its separate path. A 16-entry FIFO executable cache bounds retained program count, not opaque native bytes. Cold compilation and shallow circuits can be slower. Reproduce the internal CPU comparison with `bench/h24_compiled_evolution.exs`.
+- Available host EXLA f32 compiled execution selectively fuses long local dense and diagonal blocks using a topology-only plan and dynamic gate coefficients. The initial workload-specific heuristic covers circuits with at least 16 qubits and greedy blocks of 64–96 operations on at most four wires (diagonal runs require 80–96 operations at 16–17 qubits); other blocks and circuits retain direct gate execution. No public configuration or default portable/GPU behavior change. Reproduce the internal comparison with `bench/h24_fusion_integrated.exs`.
+
+- The existing compiled EXLA runtime profiles now evolve supported f32 state-vector circuits as one program on the selected client. The default portable profile is unchanged; the explicit f64 profile is supported separately. A 16-entry FIFO executable cache bounds retained program count, not opaque native bytes. Cold compilation and shallow circuits can be slower. Reproduce the internal CPU comparison with `bench/h24_compiled_evolution.exs`.
 
 ### Fixed
 
