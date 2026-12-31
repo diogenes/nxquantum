@@ -99,7 +99,10 @@ defmodule H24IntegratedFusionBench do
 
   defp cache_tag do
     plans =
-      Enum.map(:ets.tab2list(:nxq_compiled_program_cache), fn {{:evolution, {:c, 64}, plan, _, _, _}, _, _} -> plan end)
+      Enum.map(:ets.tab2list(:nxq_compiled_program_cache), fn
+        {{:evolution, {:c, 64}, plan, _, _, _}, _, _} -> plan
+        {{plan, _, _, _}, _, _} when is_list(plan) -> plan
+      end)
 
     Enum.map(plans, fn
       {:fused, blocks} -> {:fused, Enum.frequencies(Enum.map(blocks, &{&1.kind, length(&1.wires), length(&1.steps)}))}
