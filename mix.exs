@@ -131,6 +131,7 @@ defmodule NxQuantum.MixProject do
         "docs/product-positioning.md",
         "docs/python-comparison-workflows.md",
         "docs/migration-python-playbook.md",
+        "docs/open-qasm3-interop.md",
         "docs/livebook-tutorials.md",
         "docs/archive/python-alternatives-benchmark-2026-03-21.md",
         "docs/archive/python-alternatives-benchmark-2026-03-23-rerun.md",
@@ -203,6 +204,7 @@ defmodule NxQuantum.MixProject do
       "Migrate from Python": [
         "docs/python-comparison-workflows.md",
         "docs/migration-python-playbook.md",
+        "docs/open-qasm3-interop.md",
         "docs/migration-packs.md"
       ],
       "Providers and operations": [

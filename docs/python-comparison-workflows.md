@@ -86,6 +86,10 @@ k = NxQuantum.Kernels.matrix(x, gamma: 0.7, seed: 1234)
 # Provide coupling map, pick routing strategy, transpile and inspect swap report
 ```
 
+## 5) Experimental circuit interchange
+
+On unreleased main, `NxQuantum.Circuit.from_qasm/2` reads the supported OpenQASM 3 subset directly. The [interop guide](open-qasm3-interop.md) documents the limits, the native Qiskit/Cirq raw QASM3 fixtures and the PennyLane QASM2-to-QASM3 conversion path. The independent correctness harness executes one raw QASM3 file per source case on NxQuantum and compares with the exporting framework's original state; it does not migrate the existing timed H1.3 suite or claim that all Python frameworks natively consume OpenQASM 3.
+
 ## Practical Takeaway
 
 NxQuantum is strongest when your ML + serving stack already runs on Elixir/BEAM and you want deterministic-by-default simulator/fixture workflows with typed contracts without crossing language boundaries.

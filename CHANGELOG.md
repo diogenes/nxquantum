@@ -16,6 +16,8 @@ Planned as 0.12.0. Not yet on Hex; 0.11.0 is the latest release.
 
 ### Changed
 
+- Experimental `Circuit.from_qasm/2` supports finite restricted pi angles, runnable SWAP import via three CNOTs, and complete terminal identity computational-basis measurement intent preserved by `Circuit.to_qasm/2`. Unsupported forms remain typed errors. The imported experimental SWAP operation list is normalized; unitary equivalence, not structural identity, is the contract. Pinned raw Qiskit/Cirq OpenQASM 3 plus PennyLane OpenQASM 2-to-3 conversion corpus checks portable f32/f64 agreement; no runtime Python dependency, joint-count or collapsed-state claim.
+
 - Experimental deterministic scalar and observable-batch `precision: :f64` honor available selected EXLA runtime profiles: complex128 evolution and float64 Pauli reduction compile on the same client, with dynamic gate inputs and the shared count-bounded executable cache. Portable f64, default f32 and evolved-state cache bypass for f64 are unchanged. Small workloads can lose to portable execution; reproduce with `bench/h24_compiled_f64.exs`.
 
 - Available host EXLA f32 compiled execution selectively fuses long local dense and diagonal blocks using a topology-only plan and dynamic gate coefficients. The initial workload-specific heuristic covers circuits with at least 16 qubits and greedy blocks of 64–96 operations on at most four wires (diagonal runs require 80–96 operations at 16–17 qubits); other blocks and circuits retain direct gate execution. No public configuration or default portable/GPU behavior change. Reproduce the internal comparison with `bench/h24_fusion_integrated.exs`.

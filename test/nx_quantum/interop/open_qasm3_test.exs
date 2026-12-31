@@ -204,6 +204,31 @@ defmodule NxQuantum.Interop.OpenQASM3Test do
                OpenQASM3.to_qasm(circuit)
     end
 
+    test "rejects a vectorized scalar angle without trying to extract one number" do
+      theta = Nx.vectorize(Nx.tensor([0.1, 0.2]), :batch)
+      circuit = Gates.rx(Circuit.new(), 0, theta: theta)
+      assert Nx.shape(theta) == {}
+
+      assert {:error, %{code: :unsupported_qasm_construct, construct: :non_scalar_parameter, gate: :rx}} =
+               Circuit.to_qasm(circuit)
+    end
+
+    test "rejects numeric angles outside the finite float range" do
+      circuit = Gates.rx(Circuit.new(), 0, theta: Integer.pow(10, 400))
+
+      assert {:error, %{code: :unsupported_qasm_construct, construct: :non_finite_parameter, gate: :rx}} =
+               Circuit.to_qasm(circuit)
+    end
+
+    test "rejects manually constructed two-qubit gates with duplicate wires" do
+      for name <- [:cnot, :swap] do
+        circuit = [qubits: 2] |> Circuit.new() |> Circuit.add_gate(GateOperation.new(name, [0, 0]))
+
+        assert {:error, %{code: :unsupported_qasm_construct, construct: :gate, gate: ^name, wires: [0, 0]}} =
+                 Circuit.to_qasm(circuit)
+      end
+    end
+
     test "rejects a non-finite angle" do
       circuit =
         [qubits: 1]
@@ -212,6 +237,11 @@ defmodule NxQuantum.Interop.OpenQASM3Test do
 
       assert {:error, %{code: :unsupported_qasm_construct, construct: :non_finite_parameter, gate: :rx}} =
                OpenQASM3.to_qasm(circuit)
+    end
+
+    test "rejects an unsupported measure option rather than guessing" do
+      assert {:error, %{code: :unsupported_qasm_construct, construct: :measurement, reason: :invalid_measure_option}} =
+               Circuit.to_qasm(Circuit.new(), measure: :unknown)
     end
 
     test "rejects a circuit that carries an expectation observable" do
