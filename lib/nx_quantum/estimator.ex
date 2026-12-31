@@ -10,7 +10,9 @@ defmodule NxQuantum.Estimator do
   alias NxQuantum.Application.BatchExecutor
   alias NxQuantum.Circuit
   alias NxQuantum.Estimator.Batch
+  alias NxQuantum.Estimator.ExecutionMode
   alias NxQuantum.Estimator.ObservableSpecs
+  alias NxQuantum.Estimator.Precision
   alias NxQuantum.Estimator.Result
   alias NxQuantum.Estimator.SampledExpval
   alias NxQuantum.Estimator.Scalar
@@ -64,7 +66,7 @@ defmodule NxQuantum.Estimator do
       values =
         results
         |> Enum.map(fn {:ok, tensor} -> Nx.to_number(tensor) end)
-        |> Nx.tensor(type: {:f, 32})
+        |> Nx.tensor(type: sweep_output_type(results, opts))
 
       {:ok, values}
     else
@@ -88,9 +90,21 @@ defmodule NxQuantum.Estimator do
     # expectation_result/2 and Sampler.run/2 only).
     BatchExecutor.run(values, opts, fn value ->
       value
-      |> Nx.tensor()
+      |> parameter_tensor(params_batch, opts)
       |> circuit_builder.()
       |> Scalar.run(opts)
     end)
   end
+
+  defp parameter_tensor(value, params_batch, opts) do
+    if f64_sweep?(opts), do: Nx.tensor(value, type: Nx.type(params_batch)), else: Nx.tensor(value)
+  end
+
+  defp sweep_output_type(results, opts) do
+    if f64_sweep?(opts) and Enum.all?(results, fn {:ok, value} -> Nx.type(value) == {:f, 64} end),
+      do: {:f, 64},
+      else: {:f, 32}
+  end
+
+  defp f64_sweep?(opts), do: ExecutionMode.deterministic?(opts) and Precision.output_type(opts) == {:f, 64}
 end

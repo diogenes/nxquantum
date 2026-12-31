@@ -50,6 +50,8 @@ Planned as 0.12.0. Not yet on Hex; 0.11.0 is the latest release.
 
 ### Added
 
+- Experimental deterministic `Estimator.batched_expectation/3` preserves input scalar precision for effective `precision: :f64` and returns float64 if all actual scalar results are float64, retaining ordered scalar ensemble semantics.
+
 - Experimental deterministic `Estimator.run/2` state-vector batches now support `precision: :f64`, using one complex128 evolved state and preserving the ordered float64 expectations; default f32 and stochastic paths are unchanged.
 
 - Option-key validation at `Estimator.run/2`, `Estimator.expectation_result/2`, and `Sampler.run/2` (KG-25 phase 1, `api change`). An unknown top-level key, such as `seeed: 7`, still returns the result it returned before, logs one `Logger.warning`, and adds `metadata.unknown_options` to results that have metadata. Rule and allow-list: `docs/api-stability.md` (Option Validation) and `lib/nx_quantum/option_keys.ex`. Phase 2 (typed error) follows in a later minor with a migration note.
