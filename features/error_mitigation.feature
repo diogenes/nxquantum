@@ -31,3 +31,10 @@ Feature: Pluggable error mitigation pipeline
       When I apply readout mitigation
       Then error "invalid_mitigation_input" is returned
       And error metadata includes matrix shape diagnostics
+
+
+    Scenario: ZNE polynomial least squares rejects a numerically singular fit
+      Given noise scaling factors "[1.0, 1.00000001]"
+      When I apply ZNE polynomial least-squares extrapolation to constant values
+      Then error "invalid_mitigation_input" is returned
+      And the fit refusal reason is "ill_conditioned"

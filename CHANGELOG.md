@@ -24,6 +24,8 @@ Planned as 0.12.0. Not yet on Hex; 0.11.0 is the latest release.
 
 ### Fixed
 
+- Experimental `:zne_poly_ls` uses compact float64 QR intercept weights after the unchanged induced Gram 1-norm guard (1e8), retaining the same unweighted fit and independent standard-error propagation. The full 316-grid numerical study is recomputed in CI at the existing 1e-8 tolerance for accepted fixtures. Numerically singular or nonfinite conditioning returns typed `:ill_conditioned` rather than leaking an arithmetic exception. See `docs/research/zne-conditioning-study.md` (#39; not the full H2.7 noisy-reference suite).
+
 - Report the executed `:complex` evolution path and actual state backend for experimental float64 expectations; previously some paths were inferred or assumed. Numerical results are unchanged.
 
 - Correct the generic Pauli expectation path for mixed X/Z masks with odd Y parity: evaluate the Z sign at the source basis index before the X permutation, matching the dense sparse-Pauli construction. Single-wire paths are unchanged. Regression: `test/nx_quantum/pauli_expval_phase_test.exs`.

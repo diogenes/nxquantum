@@ -8,6 +8,7 @@ defmodule NxQuantum.Mitigation.Extrapolation do
   # per-point errors and an unweighted fit.
 
   alias NxQuantum.Estimator.Result, as: EstimatorResult
+  alias NxQuantum.Mitigation.LeastSquares
   alias NxQuantum.Mitigation.Trace
   alias NxQuantum.Sampler.Result, as: SamplerResult
 
@@ -45,15 +46,23 @@ defmodule NxQuantum.Mitigation.Extrapolation do
       length(scales) < @minimum_points ->
         {:error, error(reason: :too_few_points, scales: scales, minimum: @minimum_points)}
 
-      length(Enum.uniq(floats(scales))) != length(scales) ->
-        {:error, error(reason: :duplicate_scales, scales: scales)}
-
-      close_scales?(scales) ->
-        {:error, error(reason: :duplicate_scales, scales: scales)}
-
       true ->
-        {:ok, scales}
+        validate_float_scales(scales)
     end
+  end
+
+  defp validate_float_scales(scales) do
+    xs = floats(scales)
+
+    if length(Enum.uniq(xs)) != length(xs) or close_scales?(xs) do
+      {:error, error(reason: :duplicate_scales, scales: scales)}
+    else
+      {:ok, scales}
+    end
+  rescue
+    # Elixir permits arbitrary integers, but a scale must be representable
+    # by the float64 abscissae used by the extrapolation algorithms.
+    ArithmeticError -> {:error, error(reason: :invalid_scales, scales: scales)}
   end
 
   # Two scales closer than this are reported as duplicates: as abscissae merge,
@@ -62,11 +71,16 @@ defmodule NxQuantum.Mitigation.Extrapolation do
 
   defp close_scales?(scales) do
     scales
-    |> floats()
     |> Enum.sort()
     |> Enum.chunk_every(2, 1, :discard)
-    |> Enum.any?(fn [a, b] -> b - a < @minimum_separation end)
+    |> Enum.any?(&too_close?/1)
   end
+
+  # Opposite-sign scales already separated by the minimum cannot be
+  # duplicates; avoid overflowing b - a for extreme finite floats.
+  defp too_close?([a, b]) when a <= -@minimum_separation and b >= 0.0, do: false
+  defp too_close?([a, b]) when a <= 0.0 and b >= @minimum_separation, do: false
+  defp too_close?([a, b]), do: b - a < @minimum_separation
 
   defp validate_values(opts, scales) do
     case Keyword.get(opts, :values) do
@@ -136,36 +150,50 @@ defmodule NxQuantum.Mitigation.Extrapolation do
     end
   end
 
-  # Upper bound on the 1-norm condition number of the Gram matrix V'V, where V is
-  # the Vandermonde matrix. The Gram condition is the square of the Vandermonde
-  # condition, so 1e8 here means about 1e4 on V. Measured in float64 against an
-  # exact rational reference on analytic polynomial data (H2.7 risk R1, see
-  # docs/roadmap.md): the arithmetic error reaches 1e-6 near a Gram condition of
-  # 3e10 at degree 1, the worst degree measured, so this bound sits about 2.5
-  # decades below that point.
+  # Guard the estimated induced 1-norm condition number of G = V'V. This
+  # is not the square of the induced 1-norm condition of V (the square
+  # relation holds for the spectral norm, in exact full-rank arithmetic).
+  # The finite threshold and analytic regression tolerance are empirical,
+  # not universal forward error guarantees. See H2.7 risk R1 in the roadmap.
   @max_condition_number 1.0e8
 
-  # Unweighted least-squares fit y ~ V c with V the Vandermonde matrix of degree
-  # `degree`. The intercept c_0 = e_0' (V'V)^-1 V' y, so the weights are
-  # w_i = sum_k z_k x_i^k where z solves (V'V) z = e_0. The fit is refused when
-  # V'V is ill-conditioned, because the weights would carry no reliable digits.
+  # Unweighted least-squares fit y ~ V c with the Vandermonde matrix V.
+  # Preserve the Gram threshold, but compute the intercept weights with
+  # a compact QR factorization rather than solving the normal equations.
   defp poly_ls_weights(xs, scales, degree) do
-    vandermonde = Nx.tensor(Enum.map(xs, fn x -> Enum.map(0..degree, &:math.pow(x, &1)) end), type: {:f, 64})
+    rows = Enum.map(xs, fn x -> Enum.map(0..degree, &:math.pow(x, &1)) end)
+    vandermonde = Nx.tensor(rows, type: {:f, 64})
     gram = Nx.dot(Nx.transpose(vandermonde), vandermonde)
-    condition = norm_1(gram) * norm_1(Nx.LinAlg.invert(gram))
 
-    if condition > @max_condition_number do
-      {:error, error(reason: :ill_conditioned, scales: scales, degree: degree, condition_number: condition)}
-    else
-      e0 = Nx.tensor([1.0 | List.duplicate(0.0, degree)], type: {:f, 64})
-
-      weights =
-        vandermonde
-        |> Nx.dot(Nx.LinAlg.solve(gram, e0))
-        |> Nx.to_flat_list()
-
+    with condition when is_number(condition) and condition <= @max_condition_number <- condition_number(gram),
+         {:ok, weights} <- LeastSquares.weights(rows) do
       {:ok, weights}
+    else
+      condition -> ill_conditioned(scales, degree, if(is_number(condition), do: condition, else: :infinity))
     end
+  rescue
+    # Finite scales may still overflow when forming V or the Gram condition
+    # product. Refuse unrepresentable arithmetic rather than leaking a BEAM
+    # ArithmeticError.
+    ArithmeticError -> ill_conditioned(scales, degree, :infinity)
+  end
+
+  defp condition_number(gram) do
+    with true <- finite_matrix?(gram),
+         inverse = Nx.LinAlg.invert(gram),
+         true <- finite_matrix?(inverse),
+         g when is_number(g) <- norm_1(gram),
+         i when is_number(i) <- norm_1(inverse) do
+      g * i
+    else
+      _ -> :infinity
+    end
+  end
+
+  defp finite_matrix?(matrix), do: matrix |> Nx.to_flat_list() |> Enum.all?(&is_number/1)
+
+  defp ill_conditioned(scales, degree, condition) do
+    {:error, error(reason: :ill_conditioned, scales: scales, degree: degree, condition_number: condition)}
   end
 
   # Induced 1-norm: the largest absolute column sum.
