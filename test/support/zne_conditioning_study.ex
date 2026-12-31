@@ -90,7 +90,8 @@ defmodule NxQuantum.TestSupport.ZneConditioningStudy do
       "cluster-0.03-d2-n5",
       "cluster-0.1-d3-n6",
       # Constant, signed high degree, nearest accepted/rejected and severe
-      # rank-loss rejection exercise the actual process-default native Gram.
+      # rank-loss rejection exercise the pipeline with a native result and
+      # process default, while the classical condition guard stays portable.
       "constant-1-d0-n2",
       "signed-1.0-d5-n8",
       "shift-100.0-d1-n4",
@@ -102,7 +103,12 @@ defmodule NxQuantum.TestSupport.ZneConditioningStudy do
   end
 
   def measure(selected \\ fixtures(), opts \\ []) do
-    {:ok, estimate} = Estimator.run(Circuit.new(qubits: 1), observables: [:pauli_z], wire: 0)
+    estimate =
+      Keyword.get_lazy(opts, :estimate, fn ->
+        {:ok, result} = Estimator.run(Circuit.new(qubits: 1), observables: [:pauli_z], wire: 0)
+        result
+      end)
+
     Enum.map(selected, &measure_one(&1, estimate, opts))
   end
 

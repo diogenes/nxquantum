@@ -112,20 +112,44 @@ numeric diagnostic). Nx backends can either return a nonfinite inverse or
 raise the specific singular-solve ArgumentError; both are normalized as
 fit refusals, not unrelated backend exceptions. Distinct-but-numerically
 singular Gram, huge finite scales and nonnumber Nx atoms have regression
-tests; unrepresentable
-integer scales are `:invalid_scales`. Existing duplicate/degree and
+tests; unrepresentable integer scales are `:invalid_scales`. Existing duplicate/degree and
 nonnumber value/standard-error classifications are unchanged. This is
 not universal overflow safety for arbitrary result-data magnitudes:
 extremely large numeric values or standard errors can still overflow
 subsequent weighted sums/variance; those are outside the fitted-scale
 conditioning study.
 
+## Backend-independent classical guard
+
+Native Torchx 1.1.0's solve checks an absolute determinant epsilon of
+1e-10 for double precision. Nx's inverse row-normalizes the Gram
+matrix first; the determinant of that normalized matrix is not the
+induced Gram condition number. Native CI exposed two otherwise valid
+fixtures falsely refused by that additional cutoff:
+
+| Fixture | Exact κ₁(G) | Absolute determinant of row-normalized Gram on portable CPU |
+| --- | ---: | ---: |
+| cluster-0.1-d3-n6 | 6.4796545923e7 | 1.9595804234e-12 |
+| signed-1.0-d5-n8 | 5.2999920295e5 | 3.0014533162e-11 |
+
+Accordingly the classical V, Gram and inverse check always runs on
+explicit scoped BinaryBackend, even with an ambient EXLA or Torchx
+default. This is an unconditional deterministic small-matrix guard on
+already host scalar scale lists, not a conditional numerical fallback
+or quantum state transfer. The previous process backend is restored,
+and the native primitive result tensor is unchanged. The compact
+float64 weight computation is also host-side. The same κ₁(G) threshold
+and portable curve remain, rather than combining distinct backend
+determinant refusal policies. As with any floating-point estimate,
+arbitrarily near-boundary inputs are not guaranteed to classify like
+exact arithmetic.
+
 ## Cost and reproduction
 
 Compact QR adds O(n p²) arithmetic and O(n p + p²) working storage for
 n points and p=d+1 columns. It does not materialize n×n Q (the portable
 Nx QR implementation constructs full Q even for reduced output).
-Immutable BEAM allocation overhead and backend-native Gram buffers
+Immutable BEAM allocation overhead and Nx tensor buffers
 are not bounded by this count; no peak RSS, GPU or universal performance
 claim. The separate 4096-point constant fit regression checks the
 mean and propagated standard error.
@@ -151,6 +175,16 @@ well-conditioned cost fixtures 5.33e-14. First-call timings vary (64
 points d1 121.7→16.2ms; 4096 points d2 28.7→131.5ms). No performance
 guarantee; the reason for QR is stable arithmetic.
 
+After the explicit portable guard and integration with H2.8, the
+complete curve regenerated **byte-identically** to the recorded CSV.
+Two further alternating nine-call measurements (same host; shared load)
+confirm the cost tradeoff. Selected warm medians old→new ms in the two
+runs: 64 d1 15.37→5.56 and 9.14→4.70; 1024 d2 17.14→11.66 and
+13.99→11.73; 4096 d1 27.45→30.34 and 64.21→59.70; 4096 d2
+42.61→47.81 and 72.62→112.89. Largest value delta remained 5.33e-14.
+The larger d2 workload lost both times; the observed small-fit savings
+and large-fit costs are environment-specific, not a universal speedup.
+
 Reproduce the portable curve and cost study (redirect curve output if
 desired; avoid conflating compiler logs with CSV):
 
@@ -166,7 +200,10 @@ intercept arithmetic errors (analytic and off-model), plus ideal
 analytic intercept, independent reference agreement and typed refusals.
 The committed CSV is a human-readable measured record, not a golden
 snapshot that CI compares byte-for-byte. With optional native backends
-enabled, an additional process-local native Gram test exercises all ten
-formerly failing rows and the representative condition boundary,
-constant, signed high-degree and severe rejection fixtures. No
-external providers needed.
+enabled, an additional pipeline test with actual native result tensors and a
+native process default exercises all ten formerly failing rows and the
+representative condition boundary, constant, signed high-degree and
+severe rejection fixtures. It verifies preservation of the result
+tensor, restoration of the ambient backend, and correct classification
+of both former Torchx false refusals. The Gram guard itself is
+deliberately portable, not native. No external providers needed.

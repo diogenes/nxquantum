@@ -162,10 +162,19 @@ defmodule NxQuantum.Mitigation.Extrapolation do
   # a compact QR factorization rather than solving the normal equations.
   defp poly_ls_weights(xs, scales, degree) do
     rows = Enum.map(xs, fn x -> Enum.map(0..degree, &:math.pow(x, &1)) end)
-    vandermonde = Nx.tensor(rows, type: {:f, 64})
-    gram = Nx.dot(Nx.transpose(vandermonde), vandermonde)
 
-    with condition when is_number(condition) and condition <= @max_condition_number <- condition_number(gram),
+    # This is small classical validation on host scalar lists, not quantum
+    # state execution. Some native inverse solvers add their own absolute
+    # determinant cutoff, which is not a Gram 1-norm condition test. Keep
+    # the specified guard consistent across ambient simulation backends.
+    condition =
+      Nx.with_default_backend(Nx.BinaryBackend, fn ->
+        vandermonde = Nx.tensor(rows, type: {:f, 64})
+        gram = Nx.dot(Nx.transpose(vandermonde), vandermonde)
+        condition_number(gram)
+      end)
+
+    with condition when is_number(condition) and condition <= @max_condition_number <- condition,
          {:ok, weights} <- LeastSquares.weights(rows) do
       {:ok, weights}
     else
@@ -190,8 +199,8 @@ defmodule NxQuantum.Mitigation.Extrapolation do
     end
   catch
     # Nx's normalized inverse solve may signal rank loss by this specific
-    # ArgumentError instead of returning a NaN tensor (BinaryBackend and
-    # Torchx both exhibit it). Other exceptions are not fit refusals.
+    # ArgumentError instead of returning a NaN tensor even on BinaryBackend.
+    # Other exceptions are not fit refusals.
     :error, %ArgumentError{message: "can't solve for singular matrix"} -> :infinity
   end
 

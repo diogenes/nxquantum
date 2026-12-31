@@ -51,24 +51,24 @@ defmodule NxQuantum.Mitigation.ZneConditioningTest do
 
   if Code.ensure_loaded?(EXLA.Backend) do
     @tag timeout: 120_000
-    test "native EXLA host Gram guard and compact weights meet the conditioning regression" do
+    test "native EXLA host result preserves its backend and portable conditioning regression" do
       assert {:ok, _} = Application.ensure_all_started(:exla)
 
       Nx.with_default_backend({EXLA.Backend, client: :host}, fn ->
         assert Nx.tensor([1.0], type: :f64).data.__struct__ == EXLA.Backend
-        native_cases()
+        native_cases({EXLA.Backend, client: :host})
       end)
     end
   end
 
   if Code.ensure_loaded?(Torchx.Backend) do
     @tag timeout: 120_000
-    test "native Torchx CPU Gram guard and compact weights meet the conditioning regression" do
+    test "native Torchx CPU result preserves its backend and portable conditioning regression" do
       assert {:ok, _} = Application.ensure_all_started(:torchx)
 
       Nx.with_default_backend({Torchx.Backend, device: :cpu}, fn ->
         assert Nx.tensor([1.0], type: :f64).data.__struct__ == Torchx.Backend
-        native_cases()
+        native_cases({Torchx.Backend, device: :cpu})
       end)
     end
   end
@@ -159,12 +159,28 @@ defmodule NxQuantum.Mitigation.ZneConditioningTest do
   end
 
   if Code.ensure_loaded?(EXLA.Backend) or Code.ensure_loaded?(Torchx.Backend) do
-    defp native_cases do
+    defp native_cases({backend, _options} = native_backend) do
+      {:ok, estimate} = Estimator.run(Circuit.new(qubits: 1), observables: [:pauli_z], wire: 0)
+      native = %{estimate | values: Nx.backend_copy(estimate.values, native_backend)}
+      assert native.values.data.__struct__ == backend
+
+      assert {:ok, output} =
+               Mitigation.pipeline(native, [{:zne_poly_ls, scales: [1.0, 2.0], values: [0.7, 0.6]}])
+
+      assert output.values === native.values
+      assert Nx.tensor([1.0], type: :f64).data.__struct__ == backend
+
       fixtures = Study.native_fixtures()
       assert length(fixtures) == 15
-      rows = Study.measure(fixtures, ungated: false)
-      assert Enum.count(rows, & &1.accepted) == 13
+      rows = Study.measure(fixtures, estimate: native, ungated: false)
       assert_rows(rows)
+      assert Enum.count(rows, & &1.accepted) == 13
+
+      # The former native determinant cutoff falsely rejected exactly these
+      # full-rank cases even though their Gram condition is below 1e8.
+      for id <- ["cluster-0.1-d3-n6", "signed-1.0-d5-n8"] do
+        assert %{accepted: true, off_model_accepted: true} = Enum.find(rows, &(&1.id == id))
+      end
 
       assert {:error, %{reason: :ill_conditioned, condition_number: condition}} =
                pass([1.0, 1.00000001], 1)
@@ -173,6 +189,8 @@ defmodule NxQuantum.Mitigation.ZneConditioningTest do
 
       assert {:error, %{reason: :ill_conditioned, condition_number: :infinity}} =
                pass([1.0e155, 2.0e155], 1)
+
+      assert Nx.tensor([1.0], type: :f64).data.__struct__ == backend
     end
   end
 
