@@ -14,6 +14,10 @@ Planned as 0.12.0. Not yet on Hex; 0.11.0 is the latest release.
 
 - Refresh the lockfile to Nx, EXLA and Torchx 1.1.0 and the latest compatible transitive and development packages. The existing `~> 1.0` compatibility constraints are unchanged. Nx 1.1 supports empty tensors, so the deterministic estimator's internal empty-observable path now returns its intended empty float32 result rather than triggering the old Nx exception. XLA remains at 0.11.0 under EXLA's compatibility constraint.
 
+### Changed
+
+- The existing compiled EXLA runtime profiles now evolve supported f32 state-vector circuits as one program on the selected client. The default portable profile is unchanged; experimental f64 retains its separate path. A 16-entry FIFO executable cache bounds retained program count, not opaque native bytes. Cold compilation and shallow circuits can be slower. Reproduce the internal CPU comparison with `bench/h24_compiled_evolution.exs`.
+
 ### Fixed
 
 - Report the executed `:complex` evolution path and actual state backend for experimental float64 expectations; previously some paths were inferred or assumed. Numerical results are unchanged.
