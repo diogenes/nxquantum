@@ -26,11 +26,16 @@ defmodule NxQuantum.F64SimulationMetadataTest do
     end)
   end
 
-  test "f64 reports the actual portable backend despite a compiled profile request" do
+  test "f64 reports actual portable backend for a profile explicitly selecting BinaryBackend" do
     measured = %{circuit() | measurement: %{observable: :pauli_z, wire: 0}}
 
     Nx.with_default_backend(Nx.BinaryBackend, fn ->
-      {_value, facts} = StateVector.expectation_with_simulation(measured, precision: :f64, runtime_profile: :cpu_compiled)
+      {_value, facts} =
+        StateVector.expectation_with_simulation(measured,
+          precision: :f64,
+          runtime_profile: %{id: :cpu_compiled, backend: Nx.BinaryBackend}
+        )
+
       assert facts.state_backend == :portable
     end)
   end

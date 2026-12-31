@@ -62,9 +62,41 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
     end
 
     %{observable: observable, wire: wire} = circuit.measurement
-    {value, state} = Float64Path.expectation_with_state(circuit, observable, wire)
+
+    {value, state} =
+      with_f64_execution(opts, fn evolve, scalar, _batch ->
+        Float64Path.expectation_with_state(circuit, observable, wire, evolve, scalar)
+      end)
+
     run = %{cache_status: :bypass, evolution_path: :complex, state_backend: state_backend(state)}
     {value, simulation_facts(run, @generic_expectation_path)}
+  end
+
+  defp with_f64_execution(opts, fun) do
+    case compiled_client(opts) do
+      {:ok, client} ->
+        backend = {exla_backend_module(), client: client}
+
+        Nx.with_default_backend(backend, fn ->
+          compile_opts = [compiler: exla_compiler_module(), client: client]
+          evolve = fn circuit -> CompiledEvolution.evolve(circuit, Keyword.put(compile_opts, :precision, :f64)) end
+
+          scalar = fn state, observable, wire, qubits ->
+            CompiledEvolution.f64_expectations(
+              state,
+              [%{observable: observable, wire: wire}],
+              qubits,
+              Keyword.put(compile_opts, :scalar?, true)
+            )
+          end
+
+          batch = fn state, specs, qubits -> CompiledEvolution.f64_expectations(state, specs, qubits, compile_opts) end
+          fun.(evolve, scalar, batch)
+        end)
+
+      :portable ->
+        fun.(&Float64Path.evolve/1, &Float64Path.expectation_from_state/4, &Float64Path.expectations_from_state/3)
+    end
   end
 
   defp precision!(opts) do
@@ -98,7 +130,11 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
     if observable_specs == [] do
       {Nx.tensor([], type: {:f, 64}), Simulator.unreported_facts()}
     else
-      {values, state} = Float64Path.expectations_with_state(circuit, observable_specs)
+      {values, state} =
+        with_f64_execution(opts, fn evolve, _scalar, batch ->
+          Float64Path.expectations_with_state(circuit, observable_specs, evolve, batch)
+        end)
+
       run = %{cache_status: :bypass, evolution_path: :complex, state_backend: state_backend(state)}
       {values, simulation_facts(run, @generic_expectation_path)}
     end
@@ -132,7 +168,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
   @impl true
   @spec vectorized_expectations([Circuit.t()], keyword()) :: {:ok, Nx.Tensor.t()} | :unsupported
   def vectorized_expectations(circuits, opts) do
-    if precision!(opts) == :f64 and Keyword.get(opts, :shots) == nil do
+    if precision!(opts) == :f64 and Keyword.get(opts, :shots) == nil and compiled_client(opts) == :portable do
       Float64Path.vectorized_expectations(circuits)
     else
       :unsupported

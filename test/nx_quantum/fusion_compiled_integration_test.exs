@@ -18,7 +18,7 @@ if Code.ensure_loaded?(EXLA) do
     defp cached_plans do
       :nxq_compiled_program_cache
       |> :ets.tab2list()
-      |> Enum.map(fn {{plan, _size, _templates, _opts}, _program, _sequence} -> plan end)
+      |> Enum.map(fn {{:evolution, {:c, 64}, plan, _size, _templates, _opts}, _program, _sequence} -> plan end)
     end
 
     setup do
@@ -66,6 +66,39 @@ if Code.ensure_loaded?(EXLA) do
       assert_in_delta Nx.to_number(reversed), 1.0, 1.0e-6
       assert CompiledProgramCache.size() == 2
       assert Enum.all?(cached_plans(), &match?({:fused, _}, &1))
+    end
+
+    test "eligible host fusion stays f32-only while precise f64 shares a separate cache namespace" do
+      theta = 0.1234567890123456
+
+      circuit =
+        1..62
+        |> Enum.reduce(Circuit.new(qubits: 16), fn _, acc -> add(acc, :x, [15]) end)
+        |> add(:ry, [15], theta: theta)
+        |> add(:cnot, [15, 0])
+        |> Map.put(:measurement, %{observable: :pauli_z, wire: 0})
+
+      {f32, _} =
+        StateVector.expectation_with_simulation(circuit, runtime_profile: :cpu_compiled, cache_evolved_state: false)
+
+      {f64, facts} = StateVector.expectation_with_simulation(circuit, runtime_profile: :cpu_compiled, precision: :f64)
+      assert Nx.type(f32) == {:f, 32}
+      assert Nx.type(f64) == {:f, 64}
+      assert facts.state_backend == :compiled
+      assert facts.cache_status == :bypass
+      assert_in_delta Nx.to_number(f32), :math.cos(theta), 1.0e-6
+      assert_in_delta Nx.to_number(f64), :math.cos(theta), 1.0e-12
+
+      keys = Enum.map(:ets.tab2list(:nxq_compiled_program_cache), &elem(&1, 0))
+      assert Enum.any?(keys, fn key -> match?({:evolution, {:c, 64}, {:fused, _}, _, _, _}, key) end)
+
+      assert Enum.any?(keys, fn
+               {:evolution, {:c, 128}, plan, _, _, _} -> is_list(plan) and length(plan) == 64
+               _ -> false
+             end)
+
+      assert Enum.any?(keys, fn key -> match?({:f64_expectations, _, _, _}, key) end)
+      assert CompiledProgramCache.size() == 3
     end
 
     test "native host selects long diagonal run with correct phase and actual compiled backend" do
