@@ -214,6 +214,11 @@ defmodule NxQuantum.Interop.OpenQASM3Test do
                OpenQASM3.to_qasm(circuit)
     end
 
+    test "rejects an unsupported measure option rather than guessing" do
+      assert {:error, %{code: :unsupported_qasm_construct, construct: :measurement, reason: :invalid_measure_option}} =
+               Circuit.to_qasm(Circuit.new(), measure: :unknown)
+    end
+
     test "rejects a circuit that carries an expectation observable" do
       circuit = %Circuit{qubits: 1, measurement: %{observable: :pauli_z, wire: 0}}
 

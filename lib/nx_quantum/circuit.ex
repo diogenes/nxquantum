@@ -49,6 +49,8 @@ defmodule NxQuantum.Circuit do
   @doc """
   Experimental. Exports the circuit as OpenQASM 3 text over the `stdgates.inc`
   subset. Pass `measure: true` to declare `bit[n] c;` and append `c = measure q;`.
+  Imported complete terminal measurement intent is preserved by default;
+  explicit `measure: false` returns a typed error rather than discarding it.
 
   Returns `{:error, %{code: :unsupported_qasm_construct, construct: _, ...}}`
   for any construct outside the subset. See `NxQuantum.Interop.OpenQASM3`.
@@ -59,8 +61,11 @@ defmodule NxQuantum.Circuit do
   @doc """
   Experimental. Parses OpenQASM 3 text over the same `stdgates.inc` subset as
   `to_qasm/2` into a circuit. Malformed input returns `:invalid_qasm`; anything
-  outside the subset returns `:unsupported_qasm_construct`, naming it. Measurement
-  and classical bits are not imported yet. See `NxQuantum.Interop.OpenQASM3`.
+  outside the subset returns `:unsupported_qasm_construct`, naming it. Imported
+  SWAPs become three CNOTs. A complete terminal identity measurement is
+  recorded in `metadata[:qasm_measurement]` and is preserved by export.
+  Estimation acts on the pre-measurement state; the metadata is not a Pauli
+  observable or a request to sample joint counts. See `NxQuantum.Interop.OpenQASM3`.
   """
   @spec from_qasm(String.t(), keyword()) :: {:ok, t()} | {:error, map()}
   def from_qasm(text, opts \\ []) when is_binary(text), do: OpenQASM3.from_qasm(text, opts)

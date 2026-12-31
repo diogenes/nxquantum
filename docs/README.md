@@ -33,6 +33,7 @@ Start here to find a document by what you want to do. Each concern has one ownin
 
 | Document | Owns |
 | --- | --- |
+| [open-qasm3-interop.md](open-qasm3-interop.md) | Experimental OpenQASM 3 subset, errors, terminal measurement semantics and pinned offline corpus |
 | [migration-python-playbook.md](migration-python-playbook.md) | Moving one workflow at a time |
 | [migration-packs.md](migration-packs.md) | Provider-specific migration packs |
 
