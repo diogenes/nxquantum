@@ -31,10 +31,13 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.Float64Path do
 
   @doc "Returns the float64 expectation of a Pauli observable on `wire`."
   @spec expectation(Circuit.t(), atom(), non_neg_integer()) :: Nx.Tensor.t()
-  def expectation(circuit, observable, wire) do
+  def expectation(%Circuit{qubits: qubits} = circuit, observable, wire)
+      when observable in @pauli_observables and is_integer(wire) and wire >= 0 and wire < qubits do
     {value, _state} = expectation_with_state(circuit, observable, wire)
     value
   end
+
+  def expectation(_circuit, observable, _wire), do: unsupported_observable!(observable)
 
   @doc false
   @spec expectation_with_state(Circuit.t(), atom(), non_neg_integer()) :: {Nx.Tensor.t(), Nx.Tensor.t()}
@@ -54,7 +57,9 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.Float64Path do
     {value, state}
   end
 
-  def expectation_with_state(_circuit, observable, _wire) do
+  def expectation_with_state(_circuit, observable, _wire), do: unsupported_observable!(observable)
+
+  defp unsupported_observable!(observable) do
     raise ArgumentError,
           "precision: :f64 supports the Pauli observables #{inspect(@pauli_observables)} only, got: #{inspect(observable)}"
   end
