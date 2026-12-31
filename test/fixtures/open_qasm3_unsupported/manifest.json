@@ -1,0 +1,13 @@
+[
+  {"id": "unknown-gate", "source": "OPENQASM 3.0;\nqubit[3] q;\nccx q[0], q[1], q[2];\n", "construct": "gate", "line": 3},
+  {"id": "custom-gate-definition", "source": "OPENQASM 3.0;\nqubit[1] q;\ngate custom a {\n  x a;\n}\n", "construct": "gate_definition", "line": 3},
+  {"id": "dynamic-control", "source": "OPENQASM 3.0;\nqubit[1] q;\nif (true) {\n  x q[0];\n}\n", "construct": "if", "line": 3},
+  {"id": "reset", "source": "OPENQASM 3.0;\nqubit[1] q;\nreset q[0];\n", "construct": "reset", "line": 3},
+  {"id": "foreign-include", "source": "OPENQASM 3.0;\ninclude \"other.inc\";\nqubit[1] q;\n", "construct": "include", "line": 2},
+  {"id": "angle-call", "source": "OPENQASM 3.0;\nqubit[1] q;\nrx(System.cmd()) q[0];\n", "construct": "unsupported_parameter", "line": 3},
+  {"id": "angle-arithmetic-outside-subset", "source": "OPENQASM 3.0;\nqubit[1] q;\nry(pi*pi) q[0];\n", "construct": "unsupported_parameter", "line": 3},
+  {"id": "unused-bits", "source": "OPENQASM 3.0;\nqubit[2] q;\nbit[2] c;\nh q[0];\n", "construct": "classical_bits", "line": 3},
+  {"id": "partial-measurement", "source": "OPENQASM 3.0;\nqubit[2] q;\nbit[2] c;\nc[0] = measure q[0];\n", "construct": "measurement", "line": 4},
+  {"id": "wrong-measurement-map", "source": "OPENQASM 3.0;\nqubit[2] q;\nbit[2] c;\nc[0] = measure q[1];\n", "construct": "measurement", "line": 4},
+  {"id": "mid-circuit-measurement", "source": "OPENQASM 3.0;\nqubit[1] q;\nbit[1] c;\nc = measure q;\nx q[0];\n", "construct": "measurement", "line": 5}
+]

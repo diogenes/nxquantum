@@ -1,0 +1,13 @@
+OPENQASM 3.0;
+include "stdgates.inc";
+bit[3] c;
+qubit[3] q;
+x q[2];
+h q[0];
+cx q[2], q[1];
+y q[1];
+swap q[0], q[2];
+x q[0];
+c[0] = measure q[0];
+c[1] = measure q[1];
+c[2] = measure q[2];

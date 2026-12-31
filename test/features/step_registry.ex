@@ -3,6 +3,7 @@ defmodule NxQuantum.Features.StepRegistry do
 
   @step_modules [
     NxQuantum.Features.Steps.VariationalCircuitSteps,
+    NxQuantum.Features.Steps.OpenQASM3InteropSteps,
     NxQuantum.Features.Steps.BackendCompilationSteps,
     NxQuantum.Features.Steps.CircuitOptimizationSteps,
     NxQuantum.Features.Steps.DifferentiationModesSteps,

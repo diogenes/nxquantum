@@ -379,9 +379,9 @@ Ownership is fixed here before any Builder work, so no planned milestone starts 
 - Ports: `NxQuantum.Ports.Cluster`, `NxQuantum.Ports.Clock` (*tentative*, ADR 0012).
 - Invariants: results identical on 1 vs N nodes for the same seed; orchestration across jobs stays in FluxQ.
 
-### 17) Interop Context (planned: H2.8)
+### 17) Interop Context (H2.8)
 
-- Owns: OpenQASM 3 import and export for a documented subset (*tentative*: `lib/nx_quantum/interop/`).
+- Owns: OpenQASM 3 import and export for a documented experimental subset (`lib/nx_quantum/interop/`; see [open-qasm3-interop.md](open-qasm3-interop.md)).
 - Invariants: unsupported constructs return typed errors; round trips preserve the unitary up to global phase.
 - Boundary note: NxQuantum.Interop is a pure codec. The Circuit domain facade may call it. Owner: user. The architecture test in test/architecture/dependency_direction_test.exs enforces that lib/nx_quantum/interop/open_qasm3.ex references no adapter or provider module.
 
