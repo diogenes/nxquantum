@@ -5,6 +5,7 @@ defmodule NxQuantum.Estimator.Scalar do
   alias NxQuantum.Circuit
   alias NxQuantum.Estimator.ExecutionMode
   alias NxQuantum.Estimator.Measurement
+  alias NxQuantum.Estimator.Precision
   alias NxQuantum.Estimator.RuntimeProfile
   alias NxQuantum.Estimator.Stochastic
 
@@ -32,7 +33,7 @@ defmodule NxQuantum.Estimator.Scalar do
 
         {:ok, Nx.tensor(estimated, type: output_type(opts)), facts}
       else
-        {:ok, Nx.as_type(tensor, output_type(opts)), facts}
+        {:ok, Precision.cast_result(tensor, opts), facts}
       end
     end
   end
