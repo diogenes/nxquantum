@@ -54,6 +54,8 @@ Planned as 0.12.0. Not yet on Hex; 0.11.0 is the latest release.
 
 ### Added
 
+- Experimental deterministic `Estimator.batched_expectation/3` preserves input scalar precision for effective `precision: :f64` and returns float64 if all actual scalar results are float64, retaining ordered scalar ensemble semantics.
+
 - Experimental deterministic `Estimator.run/2` state-vector batches now support `precision: :f64`, using one complex128 evolved state and preserving the ordered float64 expectations; default f32 and stochastic paths are unchanged.
 
 - Experimental adjoint `precision: :f32 | :f64` (H2.4 deliverable 5): the gate-local reverse sweep reconstructs the previous state by inverse unitary evolution rather than retaining every forward state or constructing full-system gate matrices. The one-independent-rotation-per-parameter contract and f64 gradient output dtype are unchanged; see `docs/api-stability.md`.
