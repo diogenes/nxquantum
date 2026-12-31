@@ -41,7 +41,7 @@ defmodule NxQuantum.Estimator.Batch.Strategies.Deterministic do
         ExecuteCircuit.expectations_with_simulation(
           measured_circuit,
           observable_specs,
-          [runtime_profile: selection.profile] ++ simulator_options(result_opts)
+          [runtime_profile: selection.profile] ++ result_opts
         )
 
       values =
@@ -52,17 +52,9 @@ defmodule NxQuantum.Estimator.Batch.Strategies.Deterministic do
     end
   end
 
-  # Explicit top-level f64 is authoritative for the deterministic state-vector path.
-  # Do not alter the existing nested option semantics for default f32 callers.
-  defp simulator_options(opts) do
-    if output_type(opts) == {:f, 64} do
-      Keyword.update(opts, :backend_opts, [], &Keyword.delete(&1, :precision))
-    else
-      opts
-    end
-  end
-
+  # Match ExecuteCircuit's existing precedence for nonempty simulator options.
   defp output_type(opts) do
-    if Keyword.get(opts, :precision) == :f64, do: {:f, 64}, else: {:f, 32}
+    precision = Keyword.get(Keyword.get(opts, :backend_opts, []), :precision, Keyword.get(opts, :precision))
+    if precision == :f64, do: {:f, 64}, else: {:f, 32}
   end
 end
