@@ -42,17 +42,6 @@ jobs:
       - name: Compile
         run: mix compile --warnings-as-errors
 
-      # A fresh prod-only dependency fetch omits test and dev dependencies.
-      - name: Install test dependencies
-        env:
-          MIX_ENV: test
-        run: mix deps.get
-
-      - name: Install development dependencies
-        env:
-          MIX_ENV: dev
-        run: mix deps.get
-
       - name: CI quality gate
         env:
           MIX_ENV: test
