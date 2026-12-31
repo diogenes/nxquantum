@@ -5,6 +5,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.CompiledEvolution do
   import Nx.Defn
 
   alias NxQuantum.Adapters.Simulators.StateVector.CompiledProgramCache
+  alias NxQuantum.Adapters.Simulators.StateVector.Fusion
   alias NxQuantum.Adapters.Simulators.StateVector.MatrixLibrary
   alias NxQuantum.Circuit
   alias NxQuantum.GateOperation
@@ -13,6 +14,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.CompiledEvolution do
   def evolve(%Circuit{qubits: qubits, operations: operations}, opts) do
     size = 1 <<< qubits
     {plan, inputs} = operations |> Enum.map(&plan_operation(&1, qubits)) |> Enum.unzip()
+    plan = maybe_fuse(plan, operations, qubits, opts)
     inputs = List.to_tuple(inputs)
     zero = Nx.tensor(0)
     templates = Nx.to_template(inputs)
@@ -28,6 +30,19 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.CompiledEvolution do
       end)
 
     program.(zero, inputs)
+  end
+
+  # Only the measured host EXLA c64 profile is opted in. Ineligible circuits
+  # keep the original plan and executable key, including dynamic CNOT masks.
+  defp maybe_fuse(plan, operations, qubits, opts) do
+    if Keyword.get(opts, :compiler) == EXLA and Keyword.get(opts, :client) == :host do
+      case Fusion.selected_plan(operations, qubits) do
+        :unfused -> plan
+        {:fused, _blocks} = selected -> selected
+      end
+    else
+      plan
+    end
   end
 
   defp plan_operation(%GateOperation{name: :cnot, wires: [control, target]}, _qubits) do
@@ -52,6 +67,9 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.CompiledEvolution do
     initial = {opts[:size]} |> Nx.iota() |> Nx.equal(zero) |> Nx.as_type({:c, 64})
     apply_plan(initial, opts[:plan], inputs)
   end
+
+  deftransformp apply_plan(state, {:fused, blocks}, inputs),
+    do: Fusion.apply_plan(state, blocks, inputs)
 
   deftransformp apply_plan(state, plan, inputs) do
     Enum.reduce(Enum.zip(plan, Tuple.to_list(inputs)), state, fn

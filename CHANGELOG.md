@@ -16,6 +16,8 @@ Planned as 0.12.0. Not yet on Hex; 0.11.0 is the latest release.
 
 ### Changed
 
+- Available host EXLA f32 compiled execution selectively fuses long local dense and diagonal blocks using a topology-only plan and dynamic gate coefficients. The initial workload-specific heuristic covers circuits with at least 16 qubits and greedy blocks of 64–96 operations on at most four wires (diagonal runs require 80–96 operations at 16–17 qubits); other blocks and circuits retain direct gate execution. No public configuration or default portable/GPU behavior change. Reproduce the internal comparison with `bench/h24_fusion_integrated.exs`.
+
 - The existing compiled EXLA runtime profiles now evolve supported f32 state-vector circuits as one program on the selected client. The default portable profile is unchanged; experimental f64 retains its separate path. A 16-entry FIFO executable cache bounds retained program count, not opaque native bytes. Cold compilation and shallow circuits can be slower. Reproduce the internal CPU comparison with `bench/h24_compiled_evolution.exs`.
 
 ### Fixed
