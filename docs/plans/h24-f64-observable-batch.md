@@ -1,0 +1,6 @@
+# H2.4 deterministic f64 multi-observable estimation
+
+- Outcome: experimental `Estimator.run/2` deterministically evaluates ordered Pauli observables from one complex128 state; output remains float64. Preserve default f32 and v1 provider envelopes.
+- Context: state-vector adapter and Estimator batch strategy; additive experimental API, existing simulator port signature; no new dependency.
+- Scope: support deterministic nonempty batches and Nx >= 1.1 empty output; preserve documented Nx 1.0 empty limitation, scalar f64 and unsupported-shot behavior; do not change stochastic/noise, parameter sweeps or sampled results in this slice.
+- Acceptance: strict 1e-12 comparison to independent dense complex128 oracle across mixed gates, all Pauli observables, arbitrary/nonadjacent wires, f64 parameter retention. Verify analytic precision with f64 native and Nx tensor theta, result order/shape/dtype, actual backend/path and cache bypass, existing errors and default behavior; run existing tests, quality, Dialyzer and 5 CI lanes.
