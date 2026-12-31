@@ -47,22 +47,44 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.Float64Path do
   def expectation_with_state(%Circuit{qubits: qubits} = circuit, observable, wire)
       when observable in @pauli_observables and is_integer(wire) and wire >= 0 and wire < qubits do
     state = evolve(circuit)
-    applied = apply_single(state, wire, pauli_matrix(observable), qubits)
-
-    value =
-      state
-      |> Nx.conjugate()
-      |> Nx.multiply(applied)
-      |> Nx.sum()
-      |> Nx.real()
-      |> Nx.as_type({:f, 64})
-
-    {value, state}
+    {expectation_from_state(state, observable, wire, qubits), state}
   end
 
   def expectation_with_state(_circuit, observable, _wire) do
     raise ArgumentError,
           "precision: :f64 supports the Pauli observables #{inspect(@pauli_observables)} only, got: #{inspect(observable)}"
+  end
+
+  @doc false
+  @spec expectations_with_state(Circuit.t(), [map()]) :: {Nx.Tensor.t(), Nx.Tensor.t()}
+  def expectations_with_state(%Circuit{} = circuit, observable_specs) do
+    state = evolve(circuit)
+
+    values =
+      observable_specs
+      |> Enum.map(fn %{observable: observable, wire: wire} ->
+        expectation_from_state(state, observable, wire, circuit.qubits)
+      end)
+      |> Nx.stack()
+
+    {values, state}
+  end
+
+  defp expectation_from_state(state, observable, wire, qubits)
+       when observable in @pauli_observables and is_integer(wire) and wire >= 0 and wire < qubits do
+    applied = apply_single(state, wire, pauli_matrix(observable), qubits)
+
+    state
+    |> Nx.conjugate()
+    |> Nx.multiply(applied)
+    |> Nx.sum()
+    |> Nx.real()
+    |> Nx.as_type({:f, 64})
+  end
+
+  defp expectation_from_state(_state, observable, _wire, _qubits) do
+    raise ArgumentError,
+          "precision: :f64 requires a supported Pauli observable and in-range wire, got: #{inspect(observable)}"
   end
 
   defp apply_operation(state, %GateOperation{name: name, wires: [wire], params: params}, qubits)

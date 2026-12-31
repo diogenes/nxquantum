@@ -92,7 +92,7 @@ Known consumer: FluxQ (separate project) reads these envelopes unchanged and gat
 
 ## Empty observable compatibility
 
-`Estimator.run(circuit, observables: [])` depends on the installed Nx version. On Nx 1.0 it raises `RuntimeError` (`cannot build empty tensor`), as in the 0.11.0 implementation. On Nx 1.1 it returns an empty `{:f, 32}` tensor. Use a non-empty observable list when supporting Nx 1.0; no change to this behavior is implied by the dependency floor.
+`Estimator.run(circuit, observables: [])` depends on the installed Nx version. On Nx 1.0 it raises `RuntimeError` (`cannot build empty tensor`), as in the 0.11.0 implementation. On Nx 1.1 it returns an empty `{:f, 32}` tensor by default, or an empty `{:f, 64}` tensor for explicit deterministic `precision: :f64`. Use a non-empty observable list when supporting Nx 1.0; no change to this behavior is implied by the dependency floor.
 
 ## Dependency Policy
 
@@ -105,6 +105,6 @@ Known consumer: FluxQ (separate project) reads these envelopes unchanged and gat
 
 A consumer using EXLA 1.0.0 may resolve its `fine ~> 0.1` requirement to Fine 0.2.0, which fails to compile the EXLA native extension. For the EXLA 1.0 line, add `{:fine, "~> 0.1.0"}` to the consumer's dependencies to constrain resolution to Fine 0.1.x. A local CPU smoke test with Nx/EXLA 1.0.0 and Fine 0.1.6 passed. Do not apply that constraint to EXLA 1.1, which requires Fine 0.2.x. The consumer must declare the backend it uses; a dry-run package built with both backend flags off does not declare either backend.
 
-## Experimental precision option (H2.4 slice 1)
+## Experimental precision option (H2.4)
 
-Experimental (H2.4 slice 1): `Circuit.expectation/2` accepts `precision: :f32 | :f64` (default `:f32`). `:f64` runs a self-contained complex128 path for `h`, `x`, `y`, `z`, `rx`, `ry`, `rz`, `cnot` and the Pauli observables. It rejects shots, other observables, and `Estimator` or `Sampler` use with a typed `ArgumentError`. The default path is unchanged.
+Experimental: the built-in state-vector adapter accepts `precision: :f32 | :f64` (default `:f32`) with `Circuit.expectation/2`, scalar `Estimator.expectation/2` and deterministic `Estimator.run/2`. `:f64` uses a self-contained complex128 path for `h`, `x`, `y`, `z`, `rx`, `ry`, `rz`, `cnot` and Pauli observables; a nonempty observable batch reuses one evolved state and returns an ordered float64 tensor. It bypasses the evolved-state cache. As elsewhere in adapter options, a nested `backend_opts[:precision]` takes precedence over the top-level precision. Deterministic results are float64 only when effective precision is `:f64` and the simulator actually returns float64; a custom adapter returning float32 is not widened and claimed as float64. Nonempty f64 state-vector runs reject non-nil shots with `ArgumentError`. The experimental complex128 path follows the process-local Nx default backend, rather than applying the selected runtime execution profile. Float64 results are not promised for stochastic/noise fallback, parameter-sweep batching or Sampler paths. Default f32 behavior is unchanged.

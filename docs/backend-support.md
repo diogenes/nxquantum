@@ -49,10 +49,10 @@ dense simulation at 20 qubits or below.
 
 ## Numerical Precision
 
-Decision (2026-10-25, KG-10, option A): the state-vector simulator stays single precision. This section documents the floor.
+The default state-vector simulator stays single precision (KG-10). This section documents the default precision floor. The experimental opt-in `precision: :f64` uses complex128 for deterministic scalar and observable-batch built-in state-vector estimation (see `docs/api-stability.md`).
 
 - Gate matrices and the state are `complex64` (`lib/nx_quantum/adapters/simulators/state_vector/matrix_library.ex`, `lib/nx_quantum/adapters/simulators/state_vector/state.ex`).
-- `NxQuantum.Circuit.expectation/2` and the `NxQuantum.Estimator` expectation outputs are returned as `{:f, 32}`.
+- Default `NxQuantum.Circuit.expectation/2` and `NxQuantum.Estimator` expectation outputs are returned as `{:f, 32}`.
 
 Measured against a float64 dense reference, with fixed seeds. Reproduce with `MIX_ENV=test mix run bench/numerics_precision_floor.exs`. The table below is the last recorded run, on the default BinaryBackend; the committed run snapshots were removed, so regenerate the table with the script before relying on exact values:
 
