@@ -169,6 +169,42 @@ defmodule NxQuantum.CompiledF64EvolutionTest do
       assert :ets.info(:"Elixir.EXLA.Defn.LockedCache", :size) == before
     end
 
+    test "native empty and CNOT-only state plans keep precision namespaces separate" do
+      CompiledProgramCache.reset()
+
+      for circuit <- [Circuit.new(qubits: 2), [qubits: 2] |> Circuit.new() |> add(:cnot, [1, 0])] do
+        f32 = CompiledEvolution.evolve(circuit, compiler: EXLA, client: :host)
+        f64 = CompiledEvolution.evolve(circuit, compiler: EXLA, client: :host, precision: :f64)
+        assert Nx.type(f32) == {:c, 64}
+        assert Nx.type(f64) == {:c, 128}
+        assert f32.data.buffer.client_name == :host
+        assert f64.data.buffer.client_name == :host
+      end
+
+      assert CompiledProgramCache.size() == 4
+    end
+
+    test "selected f64 adapter wrapper does not populate upstream EXLA cache" do
+      CompiledProgramCache.reset()
+      before = :ets.info(:"Elixir.EXLA.Defn.LockedCache", :size)
+
+      for theta <- [0.9, 0.8] do
+        circuit = [qubits: 5] |> Circuit.new() |> add(:h, [3]) |> add(:rx, [4], theta: theta) |> add(:cnot, [4, 0])
+        specs = [%{observable: :pauli_y, wire: 4}, %{observable: :pauli_z, wire: 0}]
+
+        {actual, facts} =
+          StateVector.expectations_with_simulation(circuit, specs, precision: :f64, runtime_profile: :cpu_compiled)
+
+        assert facts.state_backend == :compiled
+        assert facts.cache_status == :bypass
+        assert actual.data.buffer.client_name == :host
+        assert Nx.type(actual) == {:f, 64}
+        assert CompiledProgramCache.size() == 2
+      end
+
+      assert :ets.info(:"Elixir.EXLA.Defn.LockedCache", :size) == before
+    end
+
     test "missing CUDA device and invalid input retain f64 fallback/error semantics" do
       if Map.get(EXLA.Client.get_supported_platforms(), :cuda, 0) <= 0 do
         circuit = add(Circuit.new(), :ry, [0], theta: 0.3)

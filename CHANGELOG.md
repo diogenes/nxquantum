@@ -56,6 +56,8 @@ Planned as 0.12.0. Not yet on Hex; 0.11.0 is the latest release.
 
 ### Added
 
+- Experimental `batch_evolution: :vectorized` requests bounded leading-axis complex128 state evolution for deterministic homogeneous f64 parameter sweeps; the scalar default and safe unsupported fallback remain.
+
 - Experimental deterministic `Estimator.batched_expectation/3` preserves input scalar precision for effective `precision: :f64` and returns float64 if all actual scalar results are float64, retaining ordered scalar ensemble semantics.
 
 - Experimental deterministic `Estimator.run/2` state-vector batches now support `precision: :f64`, using one complex128 evolved state and preserving the ordered float64 expectations; default f32 and stochastic paths are unchanged.

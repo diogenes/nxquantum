@@ -104,6 +104,113 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.Float64Path do
   end
 
   @doc false
+  @spec vectorized_expectations([Circuit.t()]) :: {:ok, Nx.Tensor.t()} | :unsupported
+  def vectorized_expectations([%Circuit{} = first | _] = circuits) do
+    case vectorized_state(circuits) do
+      {:ok, evolved} ->
+        %{observable: observable, wire: wire} = first.measurement
+        values = evolved |> expectation_from_state(observable, wire, first.qubits) |> Nx.devectorize(keep_names: false)
+        {:ok, values}
+
+      :unsupported ->
+        :unsupported
+    end
+  end
+
+  def vectorized_expectations([]), do: :unsupported
+
+  @doc false
+  @spec vectorized_state([Circuit.t()]) :: {:ok, Nx.Tensor.t()} | :unsupported
+  def vectorized_state([%Circuit{} = first | _] = circuits) do
+    count = length(circuits)
+
+    if eligible?(first, circuits, count) do
+      size = 1 <<< first.qubits
+
+      state =
+        [1.0 | List.duplicate(0.0, size - 1)]
+        |> Nx.tensor(type: {:c, 128})
+        |> Nx.broadcast({count, size})
+        |> Nx.vectorize(:sweep)
+
+      evolved =
+        circuits
+        |> Enum.map(& &1.operations)
+        |> Enum.zip()
+        |> Enum.reduce(state, fn operations, acc -> apply_vectorized_operation(acc, operations, first.qubits) end)
+
+      {:ok, evolved}
+    else
+      :unsupported
+    end
+  end
+
+  def vectorized_state([]), do: :unsupported
+
+  defp eligible?(first, circuits, count) do
+    count in 2..4096 and first.qubits <= 20 and count * (1 <<< first.qubits) * 16 <= 64 * 1024 * 1024 and
+      compatible_backend?() and valid_measurement?(first) and Enum.all?(circuits, &compatible?(first, &1))
+  end
+
+  defp compatible_backend? do
+    case Nx.default_backend() do
+      {Nx.BinaryBackend, _opts} -> true
+      {backend, opts} -> backend == Module.concat(EXLA, Backend) and Keyword.get(opts, :client) == :host
+    end
+  end
+
+  defp valid_measurement?(%Circuit{measurement: %{observable: observable, wire: wire}, qubits: qubits}) do
+    observable in @pauli_observables and is_integer(wire) and wire >= 0 and wire < qubits
+  end
+
+  defp valid_measurement?(_), do: false
+
+  defp compatible?(first, %Circuit{} = circuit) do
+    first.qubits == circuit.qubits and first.measurement == circuit.measurement and
+      length(first.operations) == length(circuit.operations) and
+      Enum.all?(Enum.zip(first.operations, circuit.operations), fn {a, b} ->
+        a.name == b.name and a.wires == b.wires and valid_operation?(b, circuit.qubits)
+      end)
+  end
+
+  defp valid_operation?(%GateOperation{name: name, wires: [wire], params: params}, qubits) when name in @single_gates do
+    wire >= 0 and wire < qubits and valid_params?(name, params)
+  end
+
+  defp valid_operation?(%GateOperation{name: :cnot, wires: [control, target], params: params}, qubits) do
+    control >= 0 and target >= 0 and control < qubits and target < qubits and control != target and params == %{}
+  end
+
+  defp valid_operation?(_, _qubits), do: false
+
+  defp valid_params?(name, %{theta: theta} = params) when name in [:rx, :ry, :rz] and map_size(params) == 1 do
+    is_number(theta) or match?(%Nx.Tensor{shape: {}, vectorized_axes: []}, theta)
+  end
+
+  defp valid_params?(name, params) when name in [:h, :x, :y, :z], do: params == %{}
+  defp valid_params?(_, _), do: false
+
+  defp apply_vectorized_operation(state, operations, qubits) do
+    case elem(operations, 0) do
+      %GateOperation{name: :cnot, wires: [control, target]} ->
+        apply_cnot(state, control, target, qubits)
+
+      %GateOperation{name: name, wires: [wire], params: params} when name in [:h, :x, :y, :z] ->
+        apply_single(state, wire, gate_matrix(name, params), qubits)
+
+      %GateOperation{name: name, wires: [wire]} ->
+        matrices =
+          operations
+          |> Tuple.to_list()
+          |> Enum.map(fn op -> gate_matrix(name, op.params) end)
+          |> Nx.stack()
+          |> Nx.vectorize(:sweep)
+
+        apply_single(state, wire, matrices, qubits)
+    end
+  end
+
+  @doc false
   @spec expectation_from_state(Nx.Tensor.t(), atom(), non_neg_integer(), pos_integer()) :: Nx.Tensor.t()
   def expectation_from_state(state, observable, wire, qubits)
       when observable in @pauli_observables and is_integer(wire) and wire >= 0 and wire < qubits do
