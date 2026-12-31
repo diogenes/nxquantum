@@ -5,7 +5,9 @@ defmodule NxQuantum.F64VectorizedSweepTest do
   alias NxQuantum.Adapters.Simulators.StateVector.Float64Path
   alias NxQuantum.Circuit
   alias NxQuantum.Estimator
+  alias NxQuantum.GateOperation
   alias NxQuantum.Gates
+  alias NxQuantum.TestSupport.DenseReference
 
   test "native adapter executes homogeneous circuits on a real vectorized axis in input order" do
     angles = [0.123_456_789_012_345, 0.901_234_567_890_123, 0.123_456_789_012_345]
@@ -24,11 +26,11 @@ defmodule NxQuantum.F64VectorizedSweepTest do
       assert Nx.type(result) == {:f, 64}
       assert Nx.shape(result) == {3}
       assert result.vectorized_axes == []
-      scalar = Enum.map(circuits, fn c -> Nx.to_number(StateVector.expectation(c, precision: :f64)) end)
+      oracle = Enum.map(circuits, &dense_expectation/1)
 
       result
       |> Nx.to_flat_list()
-      |> Enum.zip(scalar)
+      |> Enum.zip(oracle)
       |> Enum.each(fn {actual, expected} -> assert_in_delta actual, expected, 1.0e-12 end)
     end)
   end
@@ -215,6 +217,75 @@ defmodule NxQuantum.F64VectorizedSweepTest do
         |> Enum.each(fn {actual, scalar} -> assert_in_delta actual, scalar, 1.0e-12 end)
       end)
     end
+  end
+
+  test "homogeneous built-in facade agrees with independent dense oracle and calls builder once" do
+    angles = [0.123_456_789_012_345, 0.901_234_567_890_123, 0.123_456_789_012_345]
+    caller = self()
+
+    builder = fn theta ->
+      angle = Nx.to_number(theta)
+      send(caller, {:built, angle})
+      measured(angle)
+    end
+
+    assert {:ok, result} =
+             Estimator.batched_expectation(builder, Nx.tensor(angles, type: :f64),
+               precision: :f64,
+               batch_evolution: :vectorized
+             )
+
+    assert Nx.type(result) == {:f, 64}
+
+    for angle <- angles do
+      assert_receive {:built, actual}
+      assert actual == angle
+    end
+
+    refute_received {:built, _}
+    expected = Enum.map(angles, fn angle -> dense_expectation(measured(angle)) end)
+
+    result
+    |> Nx.to_flat_list()
+    |> Enum.zip(expected)
+    |> Enum.each(fn {actual, reference} -> assert_in_delta actual, reference, 1.0e-12 end)
+  end
+
+  test "a later preparation error does not hide an earlier scalar computation fault" do
+    params = Nx.tensor([0.25, 0.5], type: :f64)
+    caller = self()
+
+    builder = fn theta ->
+      value = Nx.to_number(theta)
+      send(caller, {:built, value})
+
+      if value < 0.3 do
+        Circuit.add_gate(measured(value), GateOperation.new(:swap, [0, 1]))
+      else
+        %{measured(value) | measurement: %{observable: :pauli_z, wire: 4}}
+      end
+    end
+
+    assert_raise ArgumentError, ~r/does not support gate :swap/, fn ->
+      Estimator.batched_expectation(builder, params, precision: :f64, batch_evolution: :vectorized)
+    end
+
+    assert_receive {:built, 0.25}
+    assert_receive {:built, 0.5}
+    refute_received {:built, _}
+  end
+
+  defp dense_expectation(circuit) do
+    state =
+      circuit.qubits
+      |> DenseReference.unitary(circuit.operations)
+      |> Nx.slice_along_axis(0, 1, axis: 1)
+      |> Nx.squeeze(axes: [1])
+
+    %{observable: pauli, wire: wire} = circuit.measurement
+    gate = %{pauli_x: :x, pauli_y: :y, pauli_z: :z}[pauli]
+    matrix = DenseReference.unitary(circuit.qubits, [GateOperation.new(gate, [wire])])
+    state |> Nx.conjugate() |> Nx.multiply(Nx.dot(matrix, state)) |> Nx.sum() |> Nx.real() |> Nx.to_number()
   end
 
   defp measured(theta) do

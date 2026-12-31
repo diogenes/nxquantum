@@ -62,7 +62,7 @@ defmodule NxQuantum.Estimator do
     shape = Nx.shape(params_batch)
 
     with :ok <- validate_batch_shape(shape) do
-      if vectorized_sweep?(opts) do
+      if vectorized_sweep?(opts, params_batch) do
         vectorized_batch(circuit_builder, params_batch, opts)
       else
         circuit_builder |> batch_results(params_batch, opts) |> assemble_batch(opts)
@@ -70,8 +70,10 @@ defmodule NxQuantum.Estimator do
     end
   end
 
-  defp vectorized_sweep?(opts) do
-    Keyword.get(opts, :batch_evolution) == :vectorized and f64_sweep?(opts) and
+  defp vectorized_sweep?(opts, params_batch) do
+    count = elem(Nx.shape(params_batch), 0)
+
+    count in 2..4096 and Keyword.get(opts, :batch_evolution) == :vectorized and f64_sweep?(opts) and
       !Keyword.get(opts, :parallel, false) and Keyword.get(opts, :shots) == nil and
       ExecuteCircuit.supports_vectorized_expectations?(opts)
   end
@@ -82,26 +84,30 @@ defmodule NxQuantum.Estimator do
         value |> parameter_tensor(params_batch, opts) |> circuit_builder.() |> Scalar.prepare(opts)
       end)
 
-    case Enum.find(prepared, &match?({:error, _}, &1)) do
-      nil ->
+    case Enum.split_while(prepared, &match?({:ok, _}, &1)) do
+      {_prefix, []} ->
         rows = Enum.map(prepared, fn {:ok, {circuit, simulator_opts, _opts}} -> {circuit, simulator_opts} end)
 
         case ExecuteCircuit.vectorized_expectations(rows) do
           :unsupported ->
-            prepared
-            |> Enum.map(fn {:ok, row} ->
-              {:ok, value, _facts} = Scalar.run_prepared(row)
-              {:ok, value}
-            end)
-            |> assemble_batch(opts)
+            prepared |> execute_prepared() |> assemble_batch(opts)
 
           result ->
             result
         end
 
-      error ->
+      {prefix, [error | _]} ->
+        # A later preparation error must not hide an earlier computation fault.
+        _ = execute_prepared(prefix)
         error
     end
+  end
+
+  defp execute_prepared(prepared) do
+    Enum.map(prepared, fn {:ok, row} ->
+      {:ok, value, _facts} = Scalar.run_prepared(row)
+      {:ok, value}
+    end)
   end
 
   defp assemble_batch(results, opts) do

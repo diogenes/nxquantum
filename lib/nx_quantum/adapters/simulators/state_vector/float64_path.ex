@@ -115,7 +115,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.Float64Path do
   def vectorized_state([]), do: :unsupported
 
   defp eligible?(first, circuits, count) do
-    count > 1 and first.qubits <= 20 and count * (1 <<< first.qubits) * 16 <= 64 * 1024 * 1024 and
+    count in 2..4096 and first.qubits <= 20 and count * (1 <<< first.qubits) * 16 <= 64 * 1024 * 1024 and
       compatible_backend?() and valid_measurement?(first) and Enum.all?(circuits, &compatible?(first, &1))
   end
 
