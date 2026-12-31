@@ -513,7 +513,7 @@ Review gate:
 
 Open risks:
 
-- R1, least-squares conditioning. `zne_poly_ls` refuses a fit whose Gram matrix V'V has a 1-norm condition number above 1e8, with a typed `:ill_conditioned` error. PR #44 set the threshold from float64 measurements against an exact reference and added regression points at tolerance 1e-8. The full condition-number versus error curve across accepted scales remains uncommitted and is not run in CI. Exit: measure and record that curve, validate the threshold and tolerance across the accepted scales, and run the evidence in CI. Tracked by #39. Owner: user. Acceptance owner: quantum physics/math.
+- R1, least-squares conditioning (#39 evidence complete; H2.7 remains planned). `zne_poly_ls` retains PR #44's induced Gram 1-norm condition threshold 1e8 and 1e-8 absolute regression tolerance. The [316-grid curve](research/zne-conditioning-study.md) and [measured rows](research/zne-conditioning-curve.csv) compare exact binary64-input rational fits and independent double QR; 105 accepted/211 rejected matched exact condition classification. The classical Gram guard is always portable (avoiding an unrelated native absolute determinant cutoff). Compact Householder weights correct ten original accepted off-model arithmetic regressions (maximum error 3.486e-6 to 1.014e-9) without changing the threshold. CI recomputes the complete grid and checks the tolerance; singular/nonfinite fits return typed `:ill_conditioned`. This is finite arithmetic evidence, not a universal error bound or noisy-reference validation. Owner: user. Acceptance owner: quantum physics/math.
 
 ### H2.6 - Pauli-Propagation Estimator
 

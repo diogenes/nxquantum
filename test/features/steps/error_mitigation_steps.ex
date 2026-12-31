@@ -79,6 +79,11 @@ defmodule NxQuantum.Features.Steps.ErrorMitigationSteps do
         {:ok, out} = Mitigation.pipeline(ctx.estimate, [{:zne_linear, scales: ctx.scales}])
         {:handled, Map.put(ctx, :zne_out, out)}
 
+      text == "I apply ZNE polynomial least-squares extrapolation to constant values" ->
+        values = List.duplicate(0.2, length(ctx.scales))
+        error = Mitigation.pipeline(ctx.estimate, [{:zne_poly_ls, scales: ctx.scales, values: values, degree: 1}])
+        {:handled, Map.put(ctx, :error_result, error)}
+
       text == "I execute the pipeline" ->
         {:ok, out} = Mitigation.pipeline(ctx.sample, ctx.pipeline)
         {:handled, Map.put(ctx, :pipeline_out, out)}
@@ -124,6 +129,11 @@ defmodule NxQuantum.Features.Steps.ErrorMitigationSteps do
 
       text == "error \"invalid_mitigation_input\" is returned" ->
         assert {:error, %{code: :invalid_mitigation_input}} = ctx.error_result
+        {:handled, ctx}
+
+      text == "the fit refusal reason is \"ill_conditioned\"" ->
+        assert {:error, %{reason: :ill_conditioned, degree: 1, scales: scales}} = ctx.error_result
+        assert scales == ctx.scales
         {:handled, ctx}
 
       text == "error metadata includes matrix shape diagnostics" ->

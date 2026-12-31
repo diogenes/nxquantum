@@ -106,6 +106,7 @@ This map keeps refactoring grounded in behavior. Every internal structural chang
   - NxQuantum.Mitigation.Passes.ZneRichardson
   - NxQuantum.Mitigation.Passes.ZnePolyLs
   - NxQuantum.Mitigation.Extrapolation
+  - NxQuantum.Mitigation.LeastSquares
   - NxQuantum.Mitigation.Trace
 - Invariants:
   - deterministic counts/probabilities for fixed seed
