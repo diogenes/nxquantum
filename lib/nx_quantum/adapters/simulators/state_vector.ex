@@ -130,6 +130,16 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
   end
 
   @impl true
+  @spec vectorized_expectations([Circuit.t()], keyword()) :: {:ok, Nx.Tensor.t()} | :unsupported
+  def vectorized_expectations(circuits, opts) do
+    if precision!(opts) == :f64 and Keyword.get(opts, :shots) == nil do
+      Float64Path.vectorized_expectations(circuits)
+    else
+      :unsupported
+    end
+  end
+
+  @impl true
   @spec apply_gates(state_vector(), [GateOperation.t()], keyword()) :: state_vector()
   def apply_gates(%Nx.Tensor{} = state, operations, _opts) when is_list(operations) do
     State.apply_operations(state, operations)

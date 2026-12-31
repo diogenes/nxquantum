@@ -60,6 +60,43 @@ defmodule NxQuantum.Application.ExecuteCircuit do
     end
   end
 
+  @doc false
+  @spec supports_vectorized_expectations?(keyword()) :: boolean()
+  def supports_vectorized_expectations?(opts) do
+    {simulator, _opts} = resolve(opts)
+    loaded_with?(simulator, :vectorized_expectations, 2)
+  end
+
+  @doc false
+  @spec vectorized_expectations([{Circuit.t(), keyword()}]) :: {:ok, Nx.Tensor.t()} | :unsupported | {:error, map()}
+  def vectorized_expectations([]), do: :unsupported
+
+  def vectorized_expectations([{_circuit, opts} | _] = rows) do
+    resolved = resolve(opts)
+    {simulator, simulator_opts} = resolved
+
+    if loaded_with?(simulator, :vectorized_expectations, 2) and
+         Enum.all?(rows, fn {_circuit, row_opts} -> resolve(row_opts) == resolved end) do
+      circuits = Enum.map(rows, &elem(&1, 0))
+      result = simulator.vectorized_expectations(circuits, simulator_opts)
+      validate_vectorized_result(result, length(rows))
+    else
+      :unsupported
+    end
+  end
+
+  defp validate_vectorized_result(:unsupported, _count), do: :unsupported
+
+  defp validate_vectorized_result({:ok, %Nx.Tensor{} = tensor}, count) do
+    if Nx.shape(tensor) == {count} and Nx.type(tensor) == {:f, 64} and tensor.vectorized_axes == [] do
+      {:ok, tensor}
+    else
+      {:error, %{code: :invalid_vectorized_sweep_result, expected_shape: {count}, expected_type: {:f, 64}}}
+    end
+  end
+
+  defp validate_vectorized_result(_invalid, _count), do: {:error, %{code: :invalid_vectorized_sweep_result}}
+
   # function_exported?/3 is false until the module is loaded, so load it first.
   defp loaded_with?(simulator, fun, arity) do
     Code.ensure_loaded?(simulator) and function_exported?(simulator, fun, arity)
