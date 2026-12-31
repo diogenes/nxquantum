@@ -8,6 +8,7 @@ defmodule NxQuantum.Estimator do
   """
 
   alias NxQuantum.Application.BatchExecutor
+  alias NxQuantum.Application.ExecuteCircuit
   alias NxQuantum.Circuit
   alias NxQuantum.Estimator.Batch
   alias NxQuantum.Estimator.ExecutionMode
@@ -60,17 +61,67 @@ defmodule NxQuantum.Estimator do
       when is_function(circuit_builder, 1) do
     shape = Nx.shape(params_batch)
 
-    with :ok <- validate_batch_shape(shape),
-         results = batch_results(circuit_builder, params_batch, opts),
-         nil <- Enum.find(results, &match?({:error, _}, &1)) do
-      values =
-        results
-        |> Enum.map(fn {:ok, tensor} -> Nx.to_number(tensor) end)
-        |> Nx.tensor(type: sweep_output_type(results, opts))
+    with :ok <- validate_batch_shape(shape) do
+      if vectorized_sweep?(opts, params_batch) do
+        vectorized_batch(circuit_builder, params_batch, opts)
+      else
+        circuit_builder |> batch_results(params_batch, opts) |> assemble_batch(opts)
+      end
+    end
+  end
 
-      {:ok, values}
-    else
-      {:error, _} = error -> error
+  defp vectorized_sweep?(opts, params_batch) do
+    count = elem(Nx.shape(params_batch), 0)
+
+    count in 2..4096 and Keyword.get(opts, :batch_evolution) == :vectorized and f64_sweep?(opts) and
+      !Keyword.get(opts, :parallel, false) and Keyword.get(opts, :shots) == nil and
+      ExecuteCircuit.supports_vectorized_expectations?(opts)
+  end
+
+  defp vectorized_batch(circuit_builder, params_batch, opts) do
+    prepared =
+      Enum.map(Nx.to_flat_list(params_batch), fn value ->
+        value |> parameter_tensor(params_batch, opts) |> circuit_builder.() |> Scalar.prepare(opts)
+      end)
+
+    case Enum.split_while(prepared, &match?({:ok, _}, &1)) do
+      {_prefix, []} ->
+        rows = Enum.map(prepared, fn {:ok, {circuit, simulator_opts, _opts}} -> {circuit, simulator_opts} end)
+
+        case ExecuteCircuit.vectorized_expectations(rows) do
+          :unsupported ->
+            prepared |> execute_prepared() |> assemble_batch(opts)
+
+          result ->
+            result
+        end
+
+      {prefix, [error | _]} ->
+        # A later preparation error must not hide an earlier computation fault.
+        _ = execute_prepared(prefix)
+        error
+    end
+  end
+
+  defp execute_prepared(prepared) do
+    Enum.map(prepared, fn {:ok, row} ->
+      {:ok, value, _facts} = Scalar.run_prepared(row)
+      {:ok, value}
+    end)
+  end
+
+  defp assemble_batch(results, opts) do
+    case Enum.find(results, &match?({:error, _}, &1)) do
+      nil ->
+        values =
+          results
+          |> Enum.map(fn {:ok, tensor} -> Nx.to_number(tensor) end)
+          |> Nx.tensor(type: sweep_output_type(results, opts))
+
+        {:ok, values}
+
+      error ->
+        error
     end
   end
 

@@ -24,9 +24,13 @@ defmodule NxQuantum.Ports.Simulator do
   @callback expectation_with_simulation(Circuit.t(), keyword()) :: {Nx.Tensor.t(), simulation_facts()}
   @callback expectations_with_simulation(Circuit.t(), [map()], keyword()) ::
               {Nx.Tensor.t(), simulation_facts()}
+  @callback vectorized_expectations([Circuit.t()], keyword()) :: {:ok, Nx.Tensor.t()} | :unsupported
   @callback apply_gates(Nx.Tensor.t(), [GateOperation.t()], keyword()) :: Nx.Tensor.t()
 
-  @optional_callbacks expectations: 3, expectation_with_simulation: 2, expectations_with_simulation: 3
+  @optional_callbacks expectations: 3,
+                      expectation_with_simulation: 2,
+                      expectations_with_simulation: 3,
+                      vectorized_expectations: 2
 
   @doc "Facts for a simulator that does not report them. Every field is unknown or nil."
   @spec unreported_facts() :: simulation_facts()
