@@ -17,6 +17,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
   alias NxQuantum.Adapters.Simulators.StateVector.State
   alias NxQuantum.Circuit
   alias NxQuantum.GateOperation
+  alias NxQuantum.Ports.Simulator
 
   @type state_vector :: Nx.Tensor.t()
 
@@ -81,12 +82,29 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
   @impl true
   @spec expectations_with_simulation(Circuit.t(), [map()], keyword()) :: {Nx.Tensor.t(), map()}
   def expectations_with_simulation(%Circuit{} = circuit, observable_specs, opts) when is_list(observable_specs) do
-    if precision!(opts) == :f64 do
-      raise ArgumentError, "precision: :f64 is supported for expectation/2 only in this release"
+    case precision!(opts) do
+      :f32 -> expectations_f32(circuit, observable_specs, opts)
+      :f64 -> expectations_f64(circuit, observable_specs, opts)
+    end
+  end
+
+  defp expectations_f64(circuit, observable_specs, opts) do
+    if Keyword.get(opts, :shots) != nil do
+      raise ArgumentError, "precision: :f64 does not support shots yet; use precision: :f32 for sampled runs"
     end
 
     if observable_specs == [] do
-      {Nx.tensor([], type: {:f, 32}), NxQuantum.Ports.Simulator.unreported_facts()}
+      {Nx.tensor([], type: {:f, 64}), Simulator.unreported_facts()}
+    else
+      {values, state} = Float64Path.expectations_with_state(circuit, observable_specs)
+      run = %{cache_status: :bypass, evolution_path: :complex, state_backend: state_backend(state)}
+      {values, simulation_facts(run, @generic_expectation_path)}
+    end
+  end
+
+  defp expectations_f32(circuit, observable_specs, opts) do
+    if observable_specs == [] do
+      {Nx.tensor([], type: {:f, 32}), Simulator.unreported_facts()}
     else
       {state, run} = evolve_with_cache(circuit, opts)
       maybe_bitmask_terms = Enum.map(observable_specs, &PauliExpval.term_for_observable(&1.observable, &1.wire))
