@@ -16,6 +16,8 @@ Planned as 0.12.0. Not yet on Hex; 0.11.0 is the latest release.
 
 ### Fixed
 
+- Report the executed `:complex` evolution path and actual state backend for experimental float64 expectations; previously some paths were inferred or assumed. Numerical results are unchanged.
+
 - Correct the generic Pauli expectation path for mixed X/Z masks with odd Y parity: evaluate the Z sign at the source basis index before the X permutation, matching the dense sparse-Pauli construction. Single-wire paths are unchanged. Regression: `test/nx_quantum/pauli_expval_phase_test.exs`.
 
 - The state-vector and sampled-expectation caches keep their entries when the process that first used them exits. Their ETS tables were deleted with that process, so a short-lived test or request could silently empty the cache. Tables now pass to a long-lived keeper (`NxQuantum.Performance.EtsHeir`). No public API change; cache hits and misses are unchanged for a live caller.
