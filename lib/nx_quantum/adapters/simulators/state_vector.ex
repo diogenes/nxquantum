@@ -168,7 +168,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector do
   @impl true
   @spec vectorized_expectations([Circuit.t()], keyword()) :: {:ok, Nx.Tensor.t()} | :unsupported
   def vectorized_expectations(circuits, opts) do
-    if precision!(opts) == :f64 and Keyword.get(opts, :shots) == nil do
+    if precision!(opts) == :f64 and Keyword.get(opts, :shots) == nil and compiled_client(opts) == :portable do
       Float64Path.vectorized_expectations(circuits)
     else
       :unsupported

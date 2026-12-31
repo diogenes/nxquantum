@@ -205,6 +205,36 @@ defmodule NxQuantum.CompiledF64EvolutionTest do
       assert :ets.info(:"Elixir.EXLA.Defn.LockedCache", :size) == before
     end
 
+    test "vectorized option preserves explicitly selected compiled profile" do
+      Nx.with_default_backend(Nx.BinaryBackend, fn ->
+        builder = fn theta ->
+          circuit = [qubits: 2] |> Circuit.new() |> add(:ry, [0], theta: theta) |> add(:cnot, [0, 1])
+          %{circuit | measurement: %{observable: :pauli_z, wire: 1}}
+        end
+
+        params = Nx.tensor([0.23, 0.73], type: :f64)
+        circuits = Enum.map(Nx.to_flat_list(params), builder)
+
+        assert :unsupported =
+                 StateVector.vectorized_expectations(circuits, precision: :f64, runtime_profile: :cpu_compiled)
+
+        CompiledProgramCache.reset()
+
+        assert {:ok, actual} =
+                 Estimator.batched_expectation(builder, params,
+                   precision: :f64,
+                   runtime_profile: :cpu_compiled,
+                   batch_evolution: :vectorized
+                 )
+
+        assert Nx.type(actual) == {:f, 64}
+        assert CompiledProgramCache.size() == 2
+
+        for {value, theta} <- Enum.zip(Nx.to_flat_list(actual), Nx.to_flat_list(params)),
+            do: assert_in_delta(value, :math.cos(theta), 1.0e-12)
+      end)
+    end
+
     test "missing CUDA device and invalid input retain f64 fallback/error semantics" do
       if Map.get(EXLA.Client.get_supported_platforms(), :cuda, 0) <= 0 do
         circuit = add(Circuit.new(), :ry, [0], theta: 0.3)
