@@ -279,7 +279,7 @@ defmodule NxQuantum.CompiledEvolutionTest do
     end
 
     test "a forced availability override cannot conjure a missing CUDA device" do
-      if !Map.has_key?(EXLA.Client.get_supported_platforms(), :cuda) do
+      if Map.get(EXLA.Client.get_supported_platforms(), :cuda, 0) <= 0 do
         key = "NXQ_PROFILE_NVIDIA_GPU_COMPILED_AVAILABLE"
         original = System.get_env(key)
         on_exit(fn -> if original, do: System.put_env(key, original), else: System.delete_env(key) end)
@@ -318,7 +318,9 @@ defmodule NxQuantum.CompiledEvolutionTest do
 
       assert ir =~ "stablehlo.iota"
       assert ir =~ "stablehlo.gather"
-      refute ir =~ "tensor<32xi64> {mhlo.layout_mode"
+      signature = ir |> String.split("\n") |> Enum.find(&String.contains?(&1, "func.func public @main"))
+      assert length(Regex.scan(~r/%arg\d+: tensor<i64>/, signature)) == 2
+      refute signature =~ "tensor<32xi64>"
     end
 
     test "unsupported gates keep an explicit error" do
