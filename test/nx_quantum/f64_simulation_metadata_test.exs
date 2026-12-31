@@ -37,6 +37,7 @@ defmodule NxQuantum.F64SimulationMetadataTest do
 
   if Code.ensure_loaded?(EXLA.Backend) do
     test "f64 reports the actual EXLA state backend under a process-local EXLA default" do
+      assert {:ok, _started} = Application.ensure_all_started(:exla)
       measured = %{circuit() | measurement: %{observable: :pauli_z, wire: 0}}
 
       Nx.with_default_backend({EXLA.Backend, client: :host}, fn ->
