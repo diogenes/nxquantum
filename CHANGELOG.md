@@ -16,6 +16,8 @@ Planned as 0.12.0. Not yet on Hex; 0.11.0 is the latest release.
 
 ### Changed
 
+- Experimental deterministic scalar and observable-batch `precision: :f64` honor available selected EXLA runtime profiles: complex128 evolution and float64 Pauli reduction compile on the same client, with dynamic gate inputs and the shared count-bounded executable cache. Portable f64, default f32 and evolved-state cache bypass for f64 are unchanged. Small workloads can lose to portable execution; reproduce with `bench/h24_compiled_f64.exs`.
+
 - The existing compiled EXLA runtime profiles now evolve supported f32 state-vector circuits as one program on the selected client. The default portable profile is unchanged; experimental f64 retains its separate path. A 16-entry FIFO executable cache bounds retained program count, not opaque native bytes. Cold compilation and shallow circuits can be slower. Reproduce the internal CPU comparison with `bench/h24_compiled_evolution.exs`.
 
 ### Fixed

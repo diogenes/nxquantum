@@ -44,34 +44,69 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.Float64Path do
 
   @doc false
   @spec expectation_with_state(Circuit.t(), atom(), non_neg_integer()) :: {Nx.Tensor.t(), Nx.Tensor.t()}
-  def expectation_with_state(%Circuit{qubits: qubits} = circuit, observable, wire)
+  @spec expectation_with_state(Circuit.t(), atom(), non_neg_integer(), (Circuit.t() -> Nx.Tensor.t()), (Nx.Tensor.t(),
+                                                                                                        atom(),
+                                                                                                        non_neg_integer(),
+                                                                                                        pos_integer() ->
+                                                                                                          Nx.Tensor.t())) ::
+          {Nx.Tensor.t(), Nx.Tensor.t()}
+  def expectation_with_state(
+        circuit,
+        observable,
+        wire,
+        evolve_fun \\ &evolve/1,
+        evaluate_fun \\ &expectation_from_state/4
+      )
+
+  def expectation_with_state(%Circuit{qubits: qubits} = circuit, observable, wire, evolve_fun, evaluate_fun)
       when observable in @pauli_observables and is_integer(wire) and wire >= 0 and wire < qubits do
-    state = evolve(circuit)
-    {expectation_from_state(state, observable, wire, qubits), state}
+    state = evolve_fun.(circuit)
+    {evaluate_fun.(state, observable, wire, qubits), state}
   end
 
-  def expectation_with_state(_circuit, observable, _wire) do
+  def expectation_with_state(_circuit, observable, _wire, _evolve_fun, _evaluate_fun) do
     raise ArgumentError,
           "precision: :f64 supports the Pauli observables #{inspect(@pauli_observables)} only, got: #{inspect(observable)}"
   end
 
   @doc false
   @spec expectations_with_state(Circuit.t(), [map()]) :: {Nx.Tensor.t(), Nx.Tensor.t()}
-  def expectations_with_state(%Circuit{} = circuit, observable_specs) do
-    state = evolve(circuit)
-
-    values =
-      observable_specs
-      |> Enum.map(fn %{observable: observable, wire: wire} ->
-        expectation_from_state(state, observable, wire, circuit.qubits)
-      end)
-      |> Nx.stack()
-
-    {values, state}
+  @spec expectations_with_state(Circuit.t(), [map()], (Circuit.t() -> Nx.Tensor.t()), (Nx.Tensor.t(),
+                                                                                       [map()],
+                                                                                       pos_integer() ->
+                                                                                         Nx.Tensor.t())) ::
+          {Nx.Tensor.t(), Nx.Tensor.t()}
+  def expectations_with_state(
+        %Circuit{} = circuit,
+        observable_specs,
+        evolve_fun \\ &evolve/1,
+        evaluate_fun \\ &expectations_from_state/3
+      ) do
+    state = evolve_fun.(circuit)
+    {evaluate_fun.(state, observable_specs, circuit.qubits), state}
   end
 
-  defp expectation_from_state(state, observable, wire, qubits)
-       when observable in @pauli_observables and is_integer(wire) and wire >= 0 and wire < qubits do
+  @doc false
+  @spec expectations_from_state(Nx.Tensor.t(), [map()], pos_integer()) :: Nx.Tensor.t()
+  def expectations_from_state(state, observable_specs, qubits) do
+    observable_specs
+    |> Enum.map(fn %{observable: observable, wire: wire} -> expectation_from_state(state, observable, wire, qubits) end)
+    |> Nx.stack()
+  end
+
+  @doc false
+  @spec single_gate_coefficients(GateOperation.t()) :: map()
+  def single_gate_coefficients(%GateOperation{name: name, params: params}) when name in @single_gates do
+    Nx.with_default_backend(Nx.BinaryBackend, fn ->
+      matrix = gate_matrix(name, params)
+      %{g00: matrix[0][0], g01: matrix[0][1], g10: matrix[1][0], g11: matrix[1][1]}
+    end)
+  end
+
+  @doc false
+  @spec expectation_from_state(Nx.Tensor.t(), atom(), non_neg_integer(), pos_integer()) :: Nx.Tensor.t()
+  def expectation_from_state(state, observable, wire, qubits)
+      when observable in @pauli_observables and is_integer(wire) and wire >= 0 and wire < qubits do
     applied = apply_single(state, wire, pauli_matrix(observable), qubits)
 
     state
@@ -82,7 +117,7 @@ defmodule NxQuantum.Adapters.Simulators.StateVector.Float64Path do
     |> Nx.as_type({:f, 64})
   end
 
-  defp expectation_from_state(_state, observable, _wire, _qubits) do
+  def expectation_from_state(_state, observable, _wire, _qubits) do
     raise ArgumentError,
           "precision: :f64 requires a supported Pauli observable and in-range wire, got: #{inspect(observable)}"
   end
